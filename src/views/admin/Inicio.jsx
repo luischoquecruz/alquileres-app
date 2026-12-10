@@ -2,9 +2,11 @@ import { useMemo, useState } from "react";
 import { getLiq, personasDeLiquidacion, saldoPeriodo, estadoCuenta, ultimoPeriodoLiquidado } from "../../lib/calculos.js";
 import { mesActual, anioActual, periodoKey, periodoDeKey, fmtMoney, fmtDate, round1 } from "../../lib/format.js";
 import { colorDe } from "../../lib/colores.js";
-import { Dona, BarrasParticipacion } from "../../components/Graficos.jsx";
+import { Dona, BarrasParticipacion, SelectorMeses, Variacion } from "../../components/Graficos.jsx";
+import { GraficoTotalTarifas } from "../../components/GraficoTarifas.jsx";
+import { cambio, clavesTarifas } from "../../lib/graficos.js";
 import { PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
-import { IcoCobro, IcoDocumento, IcoPagar, IcoAlerta, IcoOk, IcoHistorial } from "../../iconos.jsx";
+import { IcoCobro, IcoDocumento, IcoPagar, IcoAlerta, IcoOk, IcoHistorial, IcoTarifas } from "../../iconos.jsx";
 
 const periodoInicial = liquidaciones => {
   const mes = mesActual(), anio = anioActual();
@@ -17,7 +19,16 @@ const bs = v => `Bs.- ${fmtMoney(v)}`;
 // la tendencia de los últimos meses, quién paga más y los últimos movimientos.
 export default function Inicio({ datos, ir }) {
   const { personas, servicios, liquidaciones, pagos } = datos;
+  const tarifas = datos.tarifas;
   const [periodo, setPeriodo] = useState(() => periodoInicial(liquidaciones));
+  const [mesesTarifas, setMesesTarifas] = useState(4);
+  const clavesTar = useMemo(() => clavesTarifas(tarifas), [tarifas]); // tolera tarifas ausentes
+  const recientesTar = clavesTar.slice(-mesesTarifas);
+  // Último monto de cada servicio frente al mes anterior en que tuvo factura
+  const cambiosTar = servicios.map((s, i) => {
+    const vals = recientesTar.map(k => Number(tarifas?.[k]?.[s.id]) || 0).filter(v => v > 0);
+    return { s, color: colorDe(i), ult: vals[vals.length - 1], pct: vals.length > 1 ? cambio(vals[vals.length - 1], vals[vals.length - 2]) : null };
+  }).filter(r => r.ult);
   const { mes, anio } = periodo;
   const liq = getLiq(liquidaciones, mes, anio);
 
@@ -116,6 +127,33 @@ export default function Inicio({ datos, ir }) {
           </div>
         </div>
       )}
+
+      <div className="card">
+        <div className="card-header row-between">
+          <span className="card-title">Tarifas · ¿cómo fueron?</span>
+          <div className="graf-controles">
+            {clavesTar.length > 3 && <SelectorMeses valor={mesesTarifas} onChange={setMesesTarifas} />}
+            <button className="btn btn-ghost btn-sm" onClick={() => ir("tarifas")}><IcoTarifas />Tarifas</button>
+          </div>
+        </div>
+        {recientesTar.length < 2 ? (
+          <p className="card-body small muted con-icono"><IcoAlerta />Cuando haya tarifas de al menos dos meses, aquí verá si subieron o bajaron.</p>
+        ) : (
+          <div className="card-body dash-tarifas">
+            <GraficoTotalTarifas tarifas={tarifas || {}} servicios={servicios} claves={recientesTar} alto={200} />
+            <ul className="dash-lista dash-tar-lista">
+              {cambiosTar.map(({ s, color, ult, pct }) => (
+                <li key={s.id}>
+                  <i className="legend-dot" style={{ background: color }} aria-hidden="true" />
+                  <span className="grow truncate">{s.icon} {s.label}</span>
+                  <span className="num strong nowrap">{bs(ult)}</span>
+                  <Variacion pct={pct} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
 
       <div className="dash-grid">
         <div className="card">
