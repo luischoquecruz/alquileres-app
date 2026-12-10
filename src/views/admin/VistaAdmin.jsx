@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useMobile } from "../../hooks/useMobile.js";
 import PagoNuevo from "./PagoNuevo.jsx";
+import Inicio from "./Inicio.jsx";
 import CobroRapido from "./CobroRapido.jsx";
 import Historial from "./Historial.jsx";
 import InformeFinanciero from "./InformeFinanciero.jsx";
@@ -13,11 +14,12 @@ import VistaUsuarios from "./VistaUsuarios.jsx";
 import VistaRegistro from "./VistaRegistro.jsx";
 import { filtrosIniciales, aplicarFiltros } from "../../lib/filtros.js";
 import { SelectorTema } from "../../ui.jsx";
-import { IcoCandado, IcoCobro, IcoConfig, IcoDocumento, IcoEspera, IcoFinanzas, IcoHistorial, IcoLlave, IcoLocal, IcoMenu, IcoPagar, IcoPaquete, IcoPersonas, IcoRecargar, IcoRecibo, IcoRegistro, IcoSalir, IcoTarifas } from "../../iconos.jsx";
+import { IcoCandado, IcoCobro, IcoInicio, IcoConfig, IcoDocumento, IcoEspera, IcoFinanzas, IcoHistorial, IcoLlave, IcoLocal, IcoMenu, IcoPagar, IcoPaquete, IcoPersonas, IcoRecargar, IcoRecibo, IcoRegistro, IcoSalir, IcoTarifas } from "../../iconos.jsx";
 
 // Secciones agrupadas; `corto` se usa en la navegación inferior del celular.
 const GRUPOS = [
   ["Operación", [
+    { id: "inicio", label: "Inicio", corto: "Inicio", Icono: IcoInicio },
     { id: "cobro-rapido", label: "Cobro rápido", corto: "Cobro", Icono: IcoCobro },
     { id: "nuevo-pago", label: "Registrar Pago", corto: "Registrar", Icono: IcoPagar },
     { id: "historial", label: "Historial", corto: "Historial", Icono: IcoHistorial, cuenta: d => d.pagos.filter(p => p.estado !== "Anulado").length },
@@ -36,14 +38,14 @@ const GRUPOS = [
   ]],
 ];
 const SECCIONES = GRUPOS.flatMap(([, items]) => items);
-const NAV_MOVIL = ["cobro-rapido", "nuevo-pago", "historial", "liquidaciones"];
+const NAV_MOVIL = ["inicio", "cobro-rapido", "historial", "liquidaciones"];
 
 const nombreAccesible = (s, datos) => `${s.label}${s.cuenta ? ` (${s.cuenta(datos)})` : ""}`;
 
 export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esLocal, onRecargar, onLogout, onConfig, onCambiarPassword, tema, setTema, notificar, cargarRegistro }) {
   const { personas, servicios, pagos, liquidaciones, tarifas, usuarios } = datos;
   const isMobile = useMobile();
-  const [tab, setTab] = useState("historial");
+  const [tab, setTab] = useState("inicio");
   const [masAbierto, setMasAbierto] = useState(false);
   const [filtros, setFiltros] = useState(filtrosIniciales);
   const filtrados = useMemo(() => aplicarFiltros(pagos, filtros), [pagos, filtros]);
@@ -63,6 +65,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
 
   const comunes = { cfg, acciones, notificar };
   const contenido = {
+    inicio: () => <Inicio datos={datos} ir={ir} />,
     "cobro-rapido": () => <CobroRapido {...comunes} datos={datos} />,
     "nuevo-pago": () => <PagoNuevo {...comunes} datos={datos} />,
     historial: () => <Historial {...comunes} pagos={pagos} personas={personas} filtrados={filtrados} filtros={filtros} setFiltros={setFiltros} servicios={servicios} cargando={cargando} esLocal={esLocal} />,

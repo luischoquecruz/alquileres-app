@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
-import { SEReparto, serviciosDeLiq, totalesPorPersona, totalFactorServicio, montoPagado, personasDeLiquidacion, getPersonasSnapshot } from "../../lib/calculos.js";
+import { SEReparto, serviciosDeLiq, totalesPersona, totalesPorPersona, totalFactorServicio, montoPagado, personasDeLiquidacion, getPersonasSnapshot } from "../../lib/calculos.js";
 import { mesActual, anioActual, periodoKey, periodoDeKey, fmtMoney, fmtNum, fmtPrecio } from "../../lib/format.js";
 import { BotonWhatsApp, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
+import { Dona, BarrasParticipacion } from "../../components/Graficos.jsx";
+import { colorDe } from "../../lib/colores.js";
 import { compartirWhatsApp, textoCobroLiquidacion, textoResumenLiquidacion } from "../../lib/whatsapp.js";
 import { labelReparto } from "../../hooks/useMontos.js";
 import { imprimirLiquidacion, datosInformeLiquidacion } from "../../print/reportes.js";
@@ -98,6 +100,13 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
     delete inquilinos[pid];
     return { ...prev, factores, inquilinos };
   });
+  // Reparto del borrador (se actualiza al cambiar habitaciones, personas o servicios)
+  const repartoInq = useMemo(() => {
+    const base = getPersonasSnapshot(borrador, personas);
+    return participantes.map((p, i) => ({ id: String(p.id), label: p.nombre, valor: totalesPersona(borrador, p, servicios, base).total, color: colorDe(i) }))
+      .filter(r => r.valor > 0);
+  }, [borrador, personas, participantes, servicios]);
+  const totalReparto = repartoInq.reduce((s, r) => s + r.valor, 0);
   const usarDatosActuales = () => setEdit(prev => ({ ...prev, factores: factoresActuales(activas) }));
   const sinTarifas = !servicios.some(s => Number(tarifasPeriodo[s.id]) > 0);
 
@@ -238,6 +247,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
               </div>
               {/* Tabla de asignación: en pantallas medianas y grandes, una columna por servicio con la marca
                   "todos" en el encabezado; en el celular cada inquilino es una tarjeta (index.css .asig). */}
+              <div className="liq-inq-grid">
               <div className="asig" style={{ "--n": servicios.length }}>
                 <div className="asig-fila asig-cab">
                   <span className="asig-nombre">Inquilino</span>
@@ -286,6 +296,19 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                     </div>
                   );
                 })}
+              </div>
+              {repartoInq.length > 0 && (
+                <div className="card u-sh-none liq-reparto">
+                  <div className="card-header row-between">
+                    <span className="card-title">¿Quién paga más?</span>
+                    <span className="xsmall muted">{mes} {anio}</span>
+                  </div>
+                  <div className="card-body dash-reparto">
+                    <Dona datos={repartoInq} centro={fmtMoney(totalReparto)} subCentro="Bs. total" etiqueta={`Reparto de ${mes} ${anio}`} />
+                    <BarrasParticipacion datos={repartoInq} />
+                  </div>
+                </div>
+              )}
               </div>
               {noParticipan.length > 0 && (
                 <div className="row u-gap-6 u-fx-wrap">
