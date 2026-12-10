@@ -1,7 +1,7 @@
 import { SEReparto } from "./lib/calculos.js";
 
 export const GAS_URL_DEFAULT = import.meta.env.VITE_GAS_URL ??
-  "https://script.google.com/macros/s/AKfycbzF_nlz85VcwVEl1pznB8lg5n6800Mgqj_PAcgYer7DPgyKv6hlav6IHAiH4f4oBkVrJg/exec";
+  "https://script.google.com/macros/s/AKfycbzHOYLNAotlDEcn0D0EFb-5j7PqUAC_Avc68Lz5C7S37cF5c_huXJW17j6vnwkT2njT9A/exec";
 
 export const SERVICIOS_POR_DEFECTO = [
   { id: "alquiler", label: "Alquiler", icon: "🏠", unit: "", tipo: "fijo", requerido: true, reparto: SEReparto.UNIDAD },
