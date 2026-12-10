@@ -25,14 +25,26 @@ describe("HistorialTarifas", () => {
     expect(screen.getByText("Bs.- 3.798,0")).toBeTruthy(); // total de diciembre
   });
 
-  it("dibuja un minigráfico por servicio y cambia a consumo", async () => {
+  it("dibuja un histograma por servicio, el total apilado y cambia a consumo", async () => {
     const user = userEvent.setup();
     const { container } = render(<HistorialTarifas tarifas={tarifas} servicios={servicios} actual="2026-12" onEditar={() => {}} />);
     expect(container.querySelectorAll(".graf-mini-item")).toHaveLength(2);
     expect(screen.getByRole("img", { name: /Agua: Oct 26 Bs.- 200, Nov 26 Bs.- 180, Dic 26 Bs.- 198/ })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Total por período: Oct 26 Bs.- 3.800, Nov 26 Bs.- 3.780, Dic 26 Bs.- 3.798/ })).toBeTruthy();
+    // una barra por mes y servicio en el total (3 × 2) más una por mes en cada servicio (3 × 2)
+    expect(container.querySelectorAll(".graf-barra")).toHaveLength(12);
     await user.click(screen.getByRole("button", { name: "Consumo" }));
     expect(container.querySelectorAll(".graf-mini-item")).toHaveLength(1); // solo agua registra consumo
+    expect(screen.queryByRole("img", { name: /Total por período/ })).toBeNull(); // unidades distintas: sin total
     expect(screen.getByRole("img", { name: /Agua: .*Dic 26 41 m³/ })).toBeTruthy();
+  });
+
+  it("grafica solo los últimos 4 meses", () => {
+    const muchas = { ...tarifas, "2026-07": { alquiler: 3000 }, "2026-08": { alquiler: 3100 }, "2026-09": { alquiler: 3200 } };
+    render(<HistorialTarifas tarifas={muchas} servicios={servicios} actual="2026-12" onEditar={() => {}} />);
+    const grafico = screen.getByRole("img", { name: /^Alquiler:/ });
+    expect(grafico.getAttribute("aria-label")).toBe("Alquiler: Sep 26 Bs.- 3.200, Oct 26 Bs.- 3.600, Nov 26 Bs.- 3.600, Dic 26 Bs.- 3.600");
+    expect(screen.getByText("últimos 4 meses")).toBeTruthy();
   });
 
   it("el botón Editar carga ese período", async () => {
