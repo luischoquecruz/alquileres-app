@@ -4,7 +4,7 @@
 // son contenido configurable que se guarda en la hoja.
 import {
   Ban, ChartColumn, ChevronDown, CircleCheck, ClipboardList, CreditCard, Download, Eye, EyeOff,
-  FileText, Folder, Hand, Hourglass, House, KeyRound, Landmark, Link, Lock, LogOut, Mail, Menu,
+  FileText, Folder, LayoutDashboard, Hand, Hourglass, House, KeyRound, Landmark, Link, Lock, LogOut, Mail, Menu,
   Package, Palette, PartyPopper, Pause, Pencil, Phone, Plus, Printer, Receipt, RefreshCw, RotateCcw,
   Save, ScrollText, Search, Settings, Square, SquareCheck, Sun, Moon, SunMoon, TriangleAlert, Undo2,
   User, Users, Wallet, X,
@@ -27,6 +27,7 @@ export const IcoCasa = crear(House, "Casa");
 export const IcoCerrar = crear(X, "Cerrar");
 export const IcoChevron = crear(ChevronDown, "Chevron");
 export const IcoCobro = crear(SquareCheck, "Cobro");
+export const IcoInicio = crear(LayoutDashboard, "Inicio");
 export const IcoConfig = crear(Settings, "Config");
 export const IcoCorreo = crear(Mail, "Correo");
 export const IcoDescargar = crear(Download, "Descargar");

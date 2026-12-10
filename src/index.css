@@ -931,3 +931,46 @@ button.badge { cursor: pointer; }
   .per-lista li > .btn { margin-left: auto; }
 }
 @media (max-width: 1099px) { .hist-graf { order: -1; } }
+
+/* ── Gráficos compartidos (dona y barras de participación) ── */
+.dona { display: block; max-width: 100%; height: auto; flex-shrink: 0; }
+.dona-fondo { stroke: var(--bg-muted); }
+.dona-centro { fill: var(--text-main); font-size: 11px; font-weight: 800; font-family: var(--sans); font-variant-numeric: tabular-nums; }
+.dona-sub { fill: var(--text-muted); font-size: 6.5px; font-weight: 600; font-family: var(--sans); }
+.barras-part { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
+.barras-part .legend-dot { margin-right: 6px; }
+.barra-pista { height: 8px; border-radius: 999px; background: var(--bg-muted); overflow: hidden; margin-top: 4px; }
+.barra-relleno { height: 100%; border-radius: 999px; }
+
+/* ── Inicio (dashboard) ─────────────────────────────────── */
+.dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.dash-kpis .stat { display: flex; flex-direction: column; gap: 6px; }
+.dash-avance, .dash-barra { height: 8px; border-radius: 999px; background: var(--bg-muted); overflow: hidden; }
+.dash-avance > div, .dash-barra > div { height: 100%; border-radius: 999px; background: var(--tag-pagado-text); }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { .dash-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.dash-reparto { display: flex; align-items: center; gap: 24px; }
+.dash-tendencia, .dash-lista { list-style: none; margin: 0; padding: 0; }
+.dash-tendencia li { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--border-light); }
+.dash-tendencia li:first-child, .dash-lista li:first-child { border-top: 0; }
+.dash-tendencia li.es-actual { background: var(--bg-accent); }
+.dash-mes { font-size: 13px; font-weight: 600; }
+.dash-lista li { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--border-light); }
+@media (max-width: 767px) {
+  .dash-reparto { flex-direction: column; align-items: stretch; }
+  .dash-reparto .dona { align-self: center; width: 160px; height: 160px; }
+  .dash-tendencia li { grid-template-columns: 1fr auto; padding: 10px 14px; }
+  .dash-tendencia .dash-barra { grid-column: 1 / -1; grid-row: 2; }
+  .dash-lista li { padding: 10px 14px; }
+}
+
+/* Liquidaciones: tabla de inquilinos + reparto del período (2 columnas en pantallas grandes) */
+.liq-inq-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.liq-inq-grid .asig { max-width: none; overflow-x: auto; }
+.liq-reparto { background: var(--bg-card); }
+@media (min-width: 1500px) {
+  .liq-inq-grid { grid-template-columns: minmax(0, 1fr) 360px; }
+  .liq-reparto { position: sticky; top: 16px; }
+  .liq-reparto .dash-reparto { flex-direction: column; align-items: stretch; }
+  .liq-reparto .dona { align-self: center; }
+}
