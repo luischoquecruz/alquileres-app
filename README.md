@@ -48,6 +48,14 @@ Recomendado antes de desplegar: Archivo → Hacer una copia de la hoja.
 
 Un período puede pagarse en varias partes. "Monto a pagar" propone el saldo pendiente y no acepta más que eso; cada pago se reparte entre los servicios en proporción a lo que falta de cada uno. Si una liquidación se corrige después de cobrar, la diferencia aparece como saldo pendiente (se puede cobrar) o como saldo a favor.
 
+## Cobro rápido
+
+*Cobro rápido* lista a los inquilinos del período elegido con su monto. Marcar la casilla registra un pago por el saldo pendiente (con el método y la fecha elegidos arriba); desmarcarla anula los pagos de ese período, previa confirmación. Para pagos parciales u otros montos se usa *Registrar Pago*.
+
+## Liquidaciones por período
+
+Cada liquidación guarda sus propias habitaciones y personas por inquilino. Al elegir un período, el editor muestra esos valores (no los actuales de *Personas*) y permite corregirlos solo para ese mes, agregar o quitar inquilinos del período, o reemplazarlos con "Usar datos actuales".
+
 ## Recuperar una contraseña olvidada
 
 - **Usuario con email:** en el login, "¿Olvidó su contraseña?" → recibe un código de 6 dígitos por correo (vale 15 min, 5 intentos, máximo 3 pedidos por hora). Recuperar la contraseña también quita el bloqueo por intentos fallidos.
