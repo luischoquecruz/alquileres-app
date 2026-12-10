@@ -844,3 +844,90 @@ button.badge { cursor: pointer; }
   .cobro-fila { padding: 10px 14px; min-height: 52px; gap: 12px; }
   .cobro-check { width: 22px; height: 22px; }
 }
+
+/* ── Liquidaciones: tabla de inquilinos del período ─────────
+   Grande/mediana: una columna por servicio (--n), ancho acotado para que no queden huecos.
+   Celular: cada inquilino es una tarjeta con sus números y los servicios como casillas con nombre. */
+.asig { border: 1px solid var(--border-light); border-radius: var(--radius); overflow: hidden; background: var(--bg-card); max-width: 1200px; }
+.asig-fila {
+  display: grid; align-items: center; gap: 8px; padding: 8px 12px;
+  grid-template-columns: minmax(150px, 1.6fr) 76px 76px repeat(var(--n), minmax(58px, 1fr)) 36px;
+  border-top: 1px solid var(--border-light);
+}
+.asig-fila:nth-child(odd):not(.asig-cab) { background: color-mix(in srgb, var(--bg-muted) 55%, transparent); }
+.asig-cab { border-top: 0; background: var(--bg-muted); font-size: 12px; font-weight: 700; color: var(--text-secondary); padding-top: 6px; padding-bottom: 6px; }
+.asig-nombre { min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.asig-badge { font-size: 11px; padding: 1px 8px; }
+.asig-num { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.asig-num .input { width: 100%; min-height: 34px; padding: 4px 8px; text-align: center; }
+.asig-etq { display: none; }
+.asig-srv-cab {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; min-height: 52px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: center;
+}
+.asig-srv-cab:hover { background: var(--bg-hover); }
+.asig-srv-cab[aria-pressed="true"] { color: var(--accent); }
+.asig-srv-nombre { font-size: 11px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.asig-srv { display: flex; justify-content: center; align-items: center; min-height: 36px; cursor: pointer; }
+.asig-srv input { width: 20px; height: 20px; accent-color: var(--primary); margin: 0; cursor: pointer; }
+.asig-srv-movil, .asig-todos-movil { display: none; }
+.asig-quitar { justify-self: end; color: var(--text-muted); }
+.asig-quitar:hover { color: var(--danger-text); }
+
+@media (max-width: 1099px) {
+  .asig { max-width: none; }
+  .asig-fila { grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 12px; }
+  .asig-cab { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
+  .asig-cab > .asig-nombre, .asig-cab > .asig-num, .asig-cab > .asig-quitar { display: none; }
+  .asig-todos-movil { display: block; width: 100%; }
+  .asig-srv-cab { flex-direction: row; min-height: 32px; padding: 0 10px; gap: 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-card); }
+  .asig-srv-cab .asig-srv-nombre { font-size: 12px; -webkit-line-clamp: 1; }
+  .asig-nombre { grid-column: 1; grid-row: 1; }
+  .asig-fila > .asig-quitar { grid-column: 2; grid-row: 1; }
+  .asig-num { justify-content: flex-start; gap: 6px; }
+  .asig-etq { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+  .asig-num .input { width: 70px; }
+  .asig-srv {
+    justify-content: flex-start; gap: 8px; min-height: 36px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px;
+  }
+  .asig-srv:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: var(--bg-accent); color: var(--accent); }
+  .asig-srv-movil { display: inline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (min-width: 600px) and (max-width: 1099px) {
+  .asig-fila:not(.asig-cab) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .asig-nombre { grid-column: 1 / span 2; }
+  .asig-fila > .asig-quitar { grid-column: 3; }
+}
+
+/* ── Tarifas: historial en dos columnas (texto + gráfico) ── */
+.hist-tarifas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1100px) { .hist-tarifas { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); } .hist-graf { position: sticky; top: 16px; } }
+.hist-sub { border-top: 1px solid var(--border-light); }
+.var-lista, .per-lista { list-style: none; margin: 0; padding: 0; }
+.var-lista li, .per-lista li { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--border-light); }
+.var-lista li:first-child, .per-lista li:first-child { border-top: 0; }
+.per-lista li.es-actual { background: var(--bg-accent); }
+.per-total { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.var { font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; }
+.var-sube { color: var(--danger-text); }
+.var-baja { color: var(--tag-pagado-text); }
+.var-igual { color: var(--text-muted); }
+.graf-caja { width: 100%; overflow: hidden; }
+.graf-caja svg { display: block; }
+.graf-grilla { stroke: var(--border-light); stroke-width: 1; }
+.graf-eje { fill: var(--text-muted); font-size: 11px; font-family: var(--sans); }
+.graf-punto { stroke: var(--bg-card); stroke-width: 2; }
+.graf-valor { fill: var(--text-main); font-size: 11px; font-weight: 700; font-family: var(--sans); font-variant-numeric: tabular-nums; }
+.graf-mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.graf-mini-item { border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 10px 12px 4px; background: var(--bg-muted); min-width: 0; }
+.graf-mini-item .legend-dot { margin-right: 6px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; gap: 2px; }
+.seg button { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 600; padding: 4px 12px; min-height: 30px; border-radius: 999px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+@media (max-width: 767px) {
+  .var-lista li, .per-lista li { padding: 10px 14px; gap: 8px; }
+  .per-lista li { flex-wrap: wrap; }
+  .per-lista li > .btn { margin-left: auto; }
+}
+@media (max-width: 1099px) { .hist-graf { order: -1; } }
