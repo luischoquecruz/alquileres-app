@@ -137,6 +137,69 @@ describe("App (modo local)", () => {
     expect(await screen.findByText("Credenciales incorrectas")).toBeTruthy();
   });
 
+  it("cada liquidación conserva sus propias habitaciones y personas", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await primerIngreso(user);
+    await prepararDatos(user); // liquidación guardada con Beto = 3 personas
+
+    // Hoy Beto vive con 10 personas
+    await user.click(screen.getByRole("button", { name: /Personas \(2\)/ }));
+    await user.click(screen.getAllByRole("button", { name: "Editar" })[1]);
+    const [, pers] = screen.getAllByRole("spinbutton");
+    await user.clear(pers); await user.type(pers, "10");
+    await user.click(screen.getByRole("button", { name: "💾 Guardar cambios" }));
+    expect(await screen.findByText(/1 hab · 10 pers/)).toBeTruthy();
+
+    // El período guardado sigue mostrando 3, no el dato actual
+    await user.click(screen.getByRole("button", { name: /^📄 Liquidaciones$/ }));
+    const campoBeto = await screen.findByLabelText(/Personas de Beto en/);
+    expect(campoBeto.value).toBe("3");
+    expect(screen.getByRole("button", { name: /Usar datos actuales/ })).toBeTruthy();
+
+    // Se corrige solo este período a 5 personas
+    await user.clear(campoBeto); await user.type(campoBeto, "5");
+    await user.click(screen.getByRole("button", { name: /Guardar liquidación/ }));
+    expect(await screen.findByText(/Liquidación guardada/)).toBeTruthy();
+    expect(screen.getByLabelText(/Personas de Beto en/).value).toBe("5");
+
+    // Personas no cambia y la deuda usa 5: 500 + 100·5/6 + 200·1/3 = 650.0
+    await user.click(screen.getByRole("button", { name: /Personas \(2\)/ }));
+    expect(screen.getByText(/1 hab · 10 pers/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Salir" }));
+    await elegirPersona(user, "Beto");
+    expect(await screen.findByText(/Deuda acumulada — Bs.- 650,0/)).toBeTruthy();
+  });
+
+  it("cobro rápido: marcar y desmarcar pagado sin escribir montos", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await primerIngreso(user);
+    await prepararDatos(user); // Ana debe 658.3 y Beto 641.7
+
+    await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
+    expect(await screen.findByText("0 de 2 pagados")).toBeTruthy();
+    const ana = screen.getByRole("checkbox", { name: /Ana/ });
+    expect(ana.checked).toBe(false);
+
+    await user.click(ana);
+    expect(await screen.findByText("1 de 2 pagados")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: /Ana/ }).checked).toBe(true);
+    expect(screen.getByText(/Cobrado Bs.- 658,3/)).toBeTruthy();
+    expect(screen.getByText(/Pendiente Bs.- 641,7/)).toBeTruthy();
+
+    // Queda registrado como pago normal, por el saldo completo
+    await user.click(screen.getByRole("button", { name: /Historial \(1\)/ }));
+    expect(screen.getByText("Ana")).toBeTruthy();
+    expect(screen.getAllByText(/658,3/).length).toBeGreaterThan(0);
+
+    // Desmarcar anula el pago (con confirmación)
+    await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Ana/ }));
+    expect(await screen.findByText("0 de 2 pagados")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Historial \(0\)/ })).toBeTruthy();
+  });
+
   it("pago parcial y pago complementario del mismo período", async () => {
     const user = userEvent.setup();
     render(<App />);
