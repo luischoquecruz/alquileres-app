@@ -287,6 +287,24 @@ describe("App (modo local)", () => {
     expect(registro().queryByText("Pago anulado")).toBeNull();
   });
 
+  it("el inicio resume la cobranza del período, la deuda y quién paga más", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await primerIngreso(user);
+    expect(await screen.findByRole("heading", { name: "Inicio" })).toBeTruthy(); // primera pantalla tras ingresar
+    await prepararDatos(user); // Ana 658.3 y Beto 641.7 = 1300.0
+    await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
+    await user.click(screen.getByRole("checkbox", { name: /Ana/ }));
+    expect(await screen.findByText("1 de 2 pagados")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: /^Inicio$/ }));
+    expect(await screen.findByText("Bs.- 1.300,0")).toBeTruthy();
+    expect(screen.getByText(/1 de 2 al día/)).toBeTruthy();
+    expect(screen.getByText("¿Quién paga más?", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("img", { name: /Reparto de .*Ana 50,6%.*Beto 49,4%/ })).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("51");
+  });
+
   it("pago parcial y pago complementario del mismo período", async () => {
     const user = userEvent.setup();
     render(<App />);
