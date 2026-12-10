@@ -5,7 +5,7 @@ import { BotonWhatsApp, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../.
 import { compartirWhatsApp, textoCobroLiquidacion, textoResumenLiquidacion } from "../../lib/whatsapp.js";
 import { labelReparto } from "../../hooks/useMontos.js";
 import { imprimirLiquidacion, datosInformeLiquidacion } from "../../print/reportes.js";
-import { IcoAlerta, IcoCasa, IcoChevron, IcoDocumento, IcoEditar, IcoEspera, IcoGuardar, IcoImprimir, IcoMarcado, IcoOk, IcoPersonas, IcoReiniciar, IcoSinMarcar } from "../../iconos.jsx";
+import { IcoAlerta, IcoCasa, IcoCerrar, IcoChevron, IcoDocumento, IcoEditar, IcoEspera, IcoGuardar, IcoImprimir, IcoMarcado, IcoOk, IcoPersonas, IcoReiniciar, IcoSinMarcar } from "../../iconos.jsx";
 
 const REPARTOS = [
   { value: SEReparto.UNIDAD, label: "1 solo pago (por unidad)" },
@@ -236,49 +236,53 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                   </button>
                 )}
               </div>
-              <div className="card u-sh-none">
-                <div className="assign-row u-bg-bg-muted u-br-radius-radius-0-0">
-                  <span className="grow xsmall strong secondary marcar-todos">Marcar a todos</span>
-                  <div className="row u-jc-end">
-                    {servicios.map(s => (
-                      <button key={s.id} type="button" className="toggle-pill" onClick={() => toggleAllServicio(s.id)} aria-pressed={todosTienen(s.id)}>
-                        {todosTienen(s.id) ? <IcoMarcado size={16} /> : <IcoSinMarcar size={16} />} {s.icon} <span className="only-desktop">{s.label}</span>
-                      </button>
-                    ))}
-                  </div>
+              {/* Tabla de asignación: en pantallas medianas y grandes, una columna por servicio con la marca
+                  "todos" en el encabezado; en el celular cada inquilino es una tarjeta (index.css .asig). */}
+              <div className="asig" style={{ "--n": servicios.length }}>
+                <div className="asig-fila asig-cab">
+                  <span className="asig-nombre">Inquilino</span>
+                  <span className="asig-num"><IcoCasa size={14} />Hab.</span>
+                  <span className="asig-num"><IcoPersonas size={14} />Pers.</span>
+                  <span className="asig-todos-movil">Marcar a todos:</span>
+                  {servicios.map(s => (
+                    <button key={s.id} type="button" className="asig-srv-cab" onClick={() => toggleAllServicio(s.id)} aria-pressed={todosTienen(s.id)}
+                      title={todosTienen(s.id) ? `Quitar ${s.label} a todos` : `Marcar ${s.label} a todos`} aria-label={`Marcar ${s.label} a todos`}>
+                      <span aria-hidden="true">{s.icon}</span>
+                      <span className="asig-srv-nombre">{s.label}</span>
+                      {todosTienen(s.id) ? <IcoMarcado size={15} /> : <IcoSinMarcar size={15} />}
+                    </button>
+                  ))}
+                  <span className="asig-quitar" />
                 </div>
                 {participantes.map(p => {
                   const pid = String(p.id);
                   const asignados = inquilinosEdit[pid]?.servicios || [];
                   const f = edit.factores[pid] || {};
                   return (
-                    <div key={pid} className="assign-row u-fx-wrap">
-                      <div className="grow u-minw-180">
-                        <div className="strong">
-                          {p.nombre}
-                          {p.activo === false && <span className="xsmall muted u-fw-400"> · inactivo</span>}
-                          {asignados.length === 0 && <span className="xsmall muted u-fw-400 u-ml-6">(todos)</span>}
-                        </div>
-                        <div className="row u-gap-6 u-mt-4 u-fx-wrap">
-                          <label className="xsmall muted row u-gap-4"><IcoCasa size={14} />
-                            <input className="input input-num u-w-64 u-p-4-8 u-minh-32" type="number" inputMode="numeric" min="1" step="1"
-                              aria-label={`Habitaciones de ${p.nombre} en ${mes} ${anio}`} value={f.habitaciones ?? ""} onChange={e => setFactor(pid, "habitaciones", e.target.value)} /> hab
-                          </label>
-                          <label className="xsmall muted row u-gap-4"><IcoPersonas size={14} />
-                            <input className="input input-num u-w-64 u-p-4-8 u-minh-32" type="number" inputMode="numeric" min="1" step="1"
-                              aria-label={`Personas de ${p.nombre} en ${mes} ${anio}`} value={f.personas ?? ""} onChange={e => setFactor(pid, "personas", e.target.value)} /> pers
-                          </label>
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => quitarParticipante(pid)} aria-label={`Quitar a ${p.nombre} de ${mes} ${anio}`}>Quitar</button>
-                        </div>
+                    <div key={pid} className="asig-fila">
+                      <div className="asig-nombre">
+                        <span className="strong">{p.nombre}</span>
+                        {p.activo === false && <span className="xsmall muted"> · inactivo</span>}
+                        {asignados.length === 0 && <span className="badge asig-badge">todos</span>}
                       </div>
-                      <div className="row u-jc-end">
-                        {servicios.map(s => (
-                          <label key={s.id} className="toggle-pill">
-                            <input type="checkbox" aria-label={`${s.label} para ${p.nombre}`} checked={asignados.includes(s.id)} onChange={() => toggleServicioInquilino(pid, s.id)} />
-                            <span aria-hidden="true">{s.icon}</span><span className="only-desktop" aria-hidden="true">{s.label}</span>
-                          </label>
-                        ))}
-                      </div>
+                      <label className="asig-num">
+                        <span className="asig-etq"><IcoCasa size={14} />Hab.</span>
+                        <input className="input input-num" type="number" inputMode="numeric" min="1" step="1"
+                          aria-label={`Habitaciones de ${p.nombre} en ${mes} ${anio}`} value={f.habitaciones ?? ""} onChange={e => setFactor(pid, "habitaciones", e.target.value)} />
+                      </label>
+                      <label className="asig-num">
+                        <span className="asig-etq"><IcoPersonas size={14} />Pers.</span>
+                        <input className="input input-num" type="number" inputMode="numeric" min="1" step="1"
+                          aria-label={`Personas de ${p.nombre} en ${mes} ${anio}`} value={f.personas ?? ""} onChange={e => setFactor(pid, "personas", e.target.value)} />
+                      </label>
+                      {servicios.map(s => (
+                        <label key={s.id} className="asig-srv" title={s.label}>
+                          <input type="checkbox" aria-label={`${s.label} para ${p.nombre}`} checked={asignados.includes(s.id)} onChange={() => toggleServicioInquilino(pid, s.id)} />
+                          <span className="asig-srv-movil" aria-hidden="true">{s.icon} {s.label}</span>
+                        </label>
+                      ))}
+                      <button type="button" className="btn btn-ghost btn-icon btn-sm asig-quitar" onClick={() => quitarParticipante(pid)}
+                        aria-label={`Quitar a ${p.nombre} de ${mes} ${anio}`} title="Quitar de este período"><IcoCerrar /></button>
                     </div>
                   );
                 })}

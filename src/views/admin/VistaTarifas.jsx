@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { mesActual, anioActual, periodoKey, periodoDeKey, fmtNum } from "../../lib/format.js";
+import { mesActual, anioActual, periodoKey, periodoDeKey } from "../../lib/format.js";
 import { Field, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
-import { IcoAlerta, IcoEditar, IcoGuardar, IcoOk, IcoTarifas } from "../../iconos.jsx";
+import { IcoAlerta, IcoGuardar, IcoOk, IcoTarifas } from "../../iconos.jsx";
+import HistorialTarifas from "./HistorialTarifas.jsx";
 
 // Tarifa = monto total de la factura del servicio en el período (y, opcional, el consumo registrado).
 export default function VistaTarifas({ tarifas, servicios, acciones }) {
@@ -82,35 +83,7 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
       <div>
         <h2 className="section-title">Historial de tarifas</h2>
         {Object.keys(tarifas).length === 0 ? <Vacio icon={<IcoTarifas size={28} />}>No hay tarifas configuradas aún</Vacio> : (
-          <div className="table-wrap table-stack">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Período</th>
-                  {servicios.map(s => <th key={s.id} className="r">{s.icon} {s.label}</th>)}
-                  <th className="c">Acción</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(tarifas).sort((a, b) => b[0].localeCompare(a[0])).map(([k, v]) => (
-                  <tr key={k} className={k === key ? "is-current" : undefined}>
-                    <td className="cell-head strong">{periodoDeKey(k).label}</td>
-                    {servicios.map(s => (
-                      <td key={s.id} className="r num" data-label={`${s.icon} ${s.label}`}>
-                        <span>
-                          {v[s.id] ? `Bs.- ${fmtNum(v[s.id])}` : "—"}
-                          {v[s.id + "_consumo"] ? <span className="xsmall muted u-d-block">{fmtNum(v[s.id + "_consumo"])} {s.unit}</span> : null}
-                        </span>
-                      </td>
-                    ))}
-                    <td className="c" data-label="">
-                      <button className="btn btn-secondary btn-sm" onClick={() => cargarPeriodo(k)}><IcoEditar />Editar</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <HistorialTarifas tarifas={tarifas} servicios={servicios} actual={key} onEditar={cargarPeriodo} />
         )}
       </div>
     </div>
