@@ -1,28 +1,58 @@
 import { useState, useMemo } from "react";
-import { getLiq, estadoCuenta } from "../lib/calculos.js";
+import { getLiq, estadoCuenta, ultimoPeriodoLiquidado } from "../lib/calculos.js";
 import { emptyForm, fmtMoney, round1 } from "../lib/format.js";
-import { BotonWhatsApp, Field, Mensaje, PeriodoSelector } from "../ui.jsx";
+import { BotonWhatsApp, Field, Mensaje, PeriodoSelector, SelectorTema } from "../ui.jsx";
 import { compartirWhatsApp, textoEstadoCuenta } from "../lib/whatsapp.js";
 import BuscadorPersonas from "../components/BuscadorPersonas.jsx";
 import DetalleMontos from "../components/DetalleMontos.jsx";
 import { useMontos } from "../hooks/useMontos.js";
 import { imprimirDeuda } from "../print/reportes.js";
 
-export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando, onLoginClick, toggleDarkMode, darkMode, onSetUrl, notificar }) {
-  const { personas, servicios, liquidaciones, tarifas, pagos } = datos;
+export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando, onLoginClick, tema, setTema, onSetUrl, notificar, consultarDeuda }) {
+  const { personas, servicios, liquidaciones, tarifas } = datos;
   const [form, setForm] = useState(emptyForm());
   const [setupUrl, setSetupUrl] = useState("");
+  // Con "consulta con PIN" el servidor no envía pagos: se piden por persona tras verificar su PIN.
+  const conPin = !!datos.config?.consultaConPin;
+  const [pin, setPin] = useState("");
+  const [consulta, setConsulta] = useState(null); // { personaId, pagos }
+  const [errorPin, setErrorPin] = useState("");
+  const [verificando, setVerificando] = useState(false);
+  const [periodoElegido, setPeriodoElegido] = useState(false);
+
+  // Abre en el último período liquidado si el mes actual aún no tiene liquidación (los datos llegan después del primer render)
+  const ultimo = ultimoPeriodoLiquidado(liquidaciones);
+  if (!periodoElegido && ultimo && !getLiq(liquidaciones, form.periodoMes, form.periodoAnio)) {
+    setPeriodoElegido(true);
+    setForm(f => ({ ...f, periodoMes: ultimo.mes, periodoAnio: Number(ultimo.anio) }));
+  }
 
   const activas = useMemo(() => personas.filter(p => p.activo !== false), [personas]);
   const liqPeriodo = getLiq(liquidaciones, form.periodoMes, form.periodoAnio);
   const personaSel = personas.find(p => String(p.id) === String(form.personaId));
+  const desbloqueado = !conPin || (consulta && String(consulta.personaId) === String(form.personaId));
+  const pagos = useMemo(() => (conPin ? (desbloqueado ? consulta.pagos : []) : datos.pagos), [conPin, desbloqueado, consulta, datos.pagos]);
+
+  const verificarPin = async e => {
+    e.preventDefault();
+    if (!personaSel || verificando) return;
+    setErrorPin("");
+    setVerificando(true);
+    const r = await consultarDeuda(personaSel.id, pin.trim());
+    setVerificando(false);
+    if (!r.ok) return setErrorPin(r.error || "PIN incorrecto");
+    setConsulta({ personaId: personaSel.id, pagos: r.pagos || [] });
+    setPin("");
+  };
   const calculo = useMontos(servicios, liqPeriodo, personaSel, activas);
 
   const deuda = useMemo(() => {
-    if (!personaSel) return { periodos: [], total: 0 };
-    const periodos = estadoCuenta(personaSel, liquidaciones, servicios, activas, pagos).periodos.filter(p => p.saldo > 0);
-    return { periodos, total: round1(periodos.reduce((s, p) => s + p.saldo, 0)) };
-  }, [personaSel, liquidaciones, servicios, activas, pagos]);
+    if (!personaSel || !desbloqueado) return { periodos: [], total: 0, aFavor: 0 };
+    const todos = estadoCuenta(personaSel, liquidaciones, servicios, activas, pagos).periodos;
+    const periodos = todos.filter(p => p.saldo > 0);
+    const aFavor = round1(-todos.filter(p => p.saldo < 0).reduce((s, p) => s + p.saldo, 0));
+    return { periodos, total: round1(periodos.reduce((s, p) => s + p.saldo, 0)), aFavor };
+  }, [personaSel, desbloqueado, liquidaciones, servicios, activas, pagos]);
 
   const imprimir = () => {
     if (!imprimirDeuda({ cfg, persona: personaSel, periodos: deuda.periodos, servicios, tarifas })) {
@@ -56,13 +86,26 @@ export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando
 
         <div className="card card-body stack">
           <Field as="div" label="Inquilino">
-            <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre }))}
+            <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => { setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre })); setErrorPin(""); }}
               placeholder={cargando && personas.length === 0 ? "Cargando…" : "Busque su nombre"} />
           </Field>
           <Field as="div" label="Período">
             <PeriodoSelector mes={form.periodoMes} anio={form.periodoAnio} periodos={Object.keys(liquidaciones)} etiquetaPeriodos="Disponibles:"
-              onChange={(m, a) => setForm(p => ({ ...p, periodoMes: m, periodoAnio: a }))} />
+              onChange={(m, a) => { setPeriodoElegido(true); setForm(p => ({ ...p, periodoMes: m, periodoAnio: a })); }} />
           </Field>
+
+          {conPin && personaSel && !desbloqueado && (
+            <form className="stack-sm" onSubmit={verificarPin}>
+              <Field label="PIN para ver su deuda" hint="Se lo entrega el administrador. Su deuda solo se muestra con el PIN correcto.">
+                <div className="row" style={{ flexWrap: "nowrap" }}>
+                  <input className="input input-num" type="password" inputMode="numeric" autoComplete="off" maxLength={8}
+                    value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ""))} aria-describedby="pin-error" />
+                  <button type="submit" className="btn btn-primary" disabled={verificando || pin.length < 4}>{verificando ? "Verificando…" : "Ver mi deuda"}</button>
+                </div>
+              </Field>
+              <div id="pin-error"><Mensaje tipo="error">{errorPin}</Mensaje></div>
+            </form>
+          )}
 
           {!liqPeriodo && !cargando && (
             <Mensaje tipo="warn">⚠️ No hay liquidación para {form.periodoMes} {form.periodoAnio}. Elija uno de los períodos disponibles o consulte al administrador.</Mensaje>
@@ -109,12 +152,16 @@ export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando
             </div>
           )}
 
+          {deuda.aFavor > 0 && (
+            <Mensaje tipo="ok">Saldo a favor — Bs.- {fmtMoney(deuda.aFavor)} (pagó de más en algún período; consulte al administrador).</Mensaje>
+          )}
+
           {listo && <p className="xsmall muted" style={{ textAlign: "center" }}>🔐 Los pagos los registra el administrador.</p>}
         </div>
 
         <footer className="public-footer">
           <button className="btn btn-ghost" onClick={onLoginClick}>🔐 Iniciar sesión</button>
-          <button className="btn btn-ghost btn-icon" onClick={toggleDarkMode} aria-label="Cambiar modo oscuro">{darkMode ? "☀️" : "🌙"}</button>
+          <SelectorTema tema={tema} onChange={setTema} compacto />
         </footer>
       </div>
     </div>

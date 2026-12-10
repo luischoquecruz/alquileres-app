@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { crearApi, leerSesionGuardada, borrarSesion } from "../api/client.js";
+import { crearApi, leerSesionGuardada, borrarSesion, guardarSesion } from "../api/client.js";
 import { CONFIG_DEFAULT, GAS_URL_DEFAULT, SERVICIOS_POR_DEFECTO, limpiarConfig } from "../config.js";
 import { vincularPagos } from "../lib/calculos.js";
 import { local, KEYS } from "../lib/storage.js";
@@ -29,7 +29,41 @@ const reemplazar = (lista, obj) => {
 };
 const quitar = (lista, id) => lista.filter(x => String(x.id) !== String(id));
 
+// Tema: "sistema" (sigue al dispositivo), "claro" u "oscuro". Migra el valor antiguo (bool en KEYS.darkMode).
+const TEMAS = ["sistema", "claro", "oscuro"];
+const temaInicial = () => {
+  const t = local.get(KEYS.tema);
+  if (TEMAS.includes(t)) return t;
+  const viejo = local.get(KEYS.darkMode, local.get("alquileres_config")?.darkMode);
+  return viejo === true ? "oscuro" : viejo === false ? "claro" : "sistema";
+};
+const consultaOscuro = () => {
+  try { return window.matchMedia?.("(prefers-color-scheme: dark)") || null; } catch { return null; }
+};
+
+// Preferencia de tema por dispositivo. Devuelve `oscuro` (bool efectivo); App aplica la clase
+// "dark" al body con ese valor (el hook no toca el DOM para mantenerse fácil de probar).
+function useTema() {
+  const [tema, setTemaState] = useState(temaInicial);
+  const [sistemaOscuro, setSistemaOscuro] = useState(() => !!consultaOscuro()?.matches);
+  useEffect(() => {
+    const mq = consultaOscuro();
+    if (!mq) return undefined;
+    const alCambiar = e => setSistemaOscuro(e.matches);
+    mq.addEventListener?.("change", alCambiar);
+    return () => mq.removeEventListener?.("change", alCambiar);
+  }, []);
+  const setTema = useCallback(t => {
+    if (!TEMAS.includes(t)) return;
+    local.set(KEYS.tema, t);
+    setTemaState(t);
+  }, []);
+  const oscuro = tema === "oscuro" || (tema === "sistema" && sistemaOscuro);
+  return { tema, setTema, oscuro };
+}
+
 export function useDatos() {
+  const { tema, setTema, oscuro } = useTema();
   const [gasUrl, setGasUrlState] = useState(urlInicial);
   const [sesion, setSesion] = useState(() => leerSesionGuardada()?.sesion || null);
   const [datos, setDatos] = useState(() => (sesion ? VACIO : normalizar({ ...VACIO, ...local.get(KEYS.cache, {}) })));
@@ -56,6 +90,12 @@ export function useDatos() {
       setDatos(nuevos);
       setErrorCarga("");
       if (!j.sesion && leerSesionGuardada()) setSesion(null);
+      if (j.sesion) {
+        // El servidor es la fuente de verdad de debeCambiarPassword (también al recargar la página)
+        setSesion(j.sesion);
+        const guardada = leerSesionGuardada();
+        if (guardada) guardarSesion({ ...guardada, sesion: j.sesion });
+      }
       if (!j.sesion) local.set(KEYS.cache, j.data); // solo se cachean datos públicos
       // Primera vez con hoja de servicios vacía: guarda los servicios por defecto
       if (j.sesion?.rol === "admin" && !j.data.servicios?.length && !sembrado.current) {
@@ -95,7 +135,7 @@ export function useDatos() {
     guardarLiquidacion: (clave, liq) => mutar("setLiquidacion", { clave, datos: liq }, d => ({ ...d, liquidaciones: { ...d.liquidaciones, [clave]: liq } })),
     registrarPago: async pago => {
       const r = await mutar("createPago", { pago });
-      if (r) setDatos(d => ({ ...d, pagos: [...d.pagos, { ...pago.montos, ...pago, creadoEn: r.creadoEn, estado: "Pagado" }] }));
+      if (r) setDatos(d => ({ ...d, pagos: [...d.pagos, { ...pago.montos, ...pago, id: r.id ?? pago.id, creadoEn: r.creadoEn, estado: pago.estado || "Pagado" }] }));
       return r;
     },
     eliminarPago: id => mutar("deletePago", { id }, d => ({ ...d, pagos: quitar(d.pagos, id) }), "Pago eliminado"),
@@ -104,8 +144,54 @@ export function useDatos() {
       return mutar("upsertUsuario", { usuario }, d => ({ ...d, usuarios: reemplazar(d.usuarios, visible) }), "Usuario guardado");
     },
     eliminarUsuario: id => mutar("deleteUsuario", { id }, d => ({ ...d, usuarios: quitar(d.usuarios, id) }), "Usuario eliminado"),
-    cambiarPassword: (actual, nueva) => mutar("changePassword", { actual, nueva }, null, "Contraseña actualizada"),
-  }), [mutar]);
+    asignarPin: (personaId, pin) => mutar("setPin", { personaId, pin },
+      d => ({ ...d, personas: d.personas.map(p => (String(p.id) === String(personaId) ? { ...p, tienePin: !!pin } : p)) }),
+      pin ? "PIN asignado" : "PIN eliminado"),
+    // Al cambiarla se actualiza la sesión guardada (ya no debe cambiarla) y se recargan los datos:
+    // con debeCambiarPassword el servidor solo entregaba datos públicos.
+    cambiarPassword: async (actual, nueva) => {
+      const r = await mutar("changePassword", { actual, nueva }, null, "Contraseña actualizada");
+      if (r) {
+        const guardada = leerSesionGuardada();
+        const nuevaSesion = { ...(guardada?.sesion || {}), ...(r.sesion || {}), debeCambiarPassword: false };
+        if (guardada) guardarSesion({ ...guardada, sesion: nuevaSesion });
+        setSesion(nuevaSesion);
+        await cargar();
+      }
+      return r;
+    },
+  }), [mutar, cargar]);
+
+  // Recuperación de contraseña: no requiere sesión. Los errores se devuelven para mostrarlos en el formulario.
+  const recuperacion = useMemo(() => ({
+    solicitar: async usuario => {
+      try {
+        const j = await api.call("solicitarRecuperacion", { usuario });
+        return { ok: true, mensaje: j.mensaje, codigoLocal: j.codigoLocal };
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    },
+    confirmar: async (usuario, codigo, nueva) => {
+      try {
+        await api.call("confirmarRecuperacion", { usuario, codigo, nueva });
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    },
+  }), [api]);
+
+  // Consulta pública de deuda de una persona (con PIN si config.consultaConPin).
+  const consultarDeuda = useCallback(async (personaId, pin) => {
+    try {
+      const j = await api.call("consultarDeuda", { personaId, pin });
+      const personas = datos.personas;
+      return { ok: true, pagos: vincularPagos(j.pagos || [], personas) };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }, [api, datos.personas]);
 
   const login = useCallback(async (usuario, password) => {
     try {
@@ -132,5 +218,8 @@ export function useDatos() {
     setGasUrlState(url.trim());
   }, []);
 
-  return { datos, cargando, errorCarga, cargar, sesion, login, logout, acciones, avisos, notificar, gasUrl, setGasUrl, esLocal: api.esLocal };
+  return {
+    datos, cargando, errorCarga, cargar, sesion, login, logout, acciones, avisos, notificar, gasUrl, setGasUrl, esLocal: api.esLocal,
+    recuperacion, consultarDeuda, tema, setTema, oscuro,
+  };
 }

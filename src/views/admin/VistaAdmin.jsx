@@ -10,6 +10,7 @@ import VistaPersonas from "./VistaPersonas.jsx";
 import VistaTarifas from "./VistaTarifas.jsx";
 import VistaUsuarios from "./VistaUsuarios.jsx";
 import { filtrosIniciales, aplicarFiltros } from "../../lib/filtros.js";
+import { SelectorTema } from "../../ui.jsx";
 
 // Secciones agrupadas; `corto` se usa en la navegación inferior del celular.
 const GRUPOS = [
@@ -34,7 +35,7 @@ const NAV_MOVIL = ["nuevo-pago", "historial", "liquidaciones", "personas"];
 
 const nombreAccesible = (s, datos) => `${s.icon} ${s.label}${s.cuenta ? ` (${s.cuenta(datos)})` : ""}`;
 
-export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esLocal, onRecargar, onLogout, onConfig, onCambiarPassword, toggleDarkMode, darkMode, notificar }) {
+export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esLocal, onRecargar, onLogout, onConfig, onCambiarPassword, tema, setTema, notificar }) {
   const { personas, servicios, pagos, liquidaciones, tarifas, usuarios } = datos;
   const isMobile = useMobile();
   const [tab, setTab] = useState("historial");
@@ -105,8 +106,8 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
               <button className="btn btn-sm btn-on-dark" onClick={onRecargar} title="Actualizar datos" aria-label="Actualizar datos">{cargando ? "⏳" : "🔄"}</button>
               <button className="btn btn-sm btn-on-dark" onClick={onConfig} title="Configuración" aria-label="Configuración">⚙️</button>
               <button className="btn btn-sm btn-on-dark" onClick={onCambiarPassword} title="Cambiar contraseña" aria-label="Cambiar contraseña">🔑</button>
-              <button className="btn btn-sm btn-on-dark" onClick={toggleDarkMode} title="Modo oscuro" aria-label="Cambiar modo oscuro">{darkMode ? "☀️" : "🌙"}</button>
             </div>
+            <div style={{ marginTop: 8 }}><SelectorTema tema={tema} onChange={setTema} sobreOscuro compacto /></div>
             <button className="btn btn-sm btn-on-dark btn-block" style={{ marginTop: 8 }} onClick={onLogout}>Salir</button>
           </div>
         </aside>
@@ -120,7 +121,6 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
               <div className="topbar-section">Panel Administrador</div>
             </div>
             <button className="btn btn-icon" onClick={onRecargar} aria-label="Actualizar datos">{cargando ? "⏳" : "🔄"}</button>
-            <button className="btn btn-icon" onClick={toggleDarkMode} aria-label="Cambiar modo oscuro">{darkMode ? "☀️" : "🌙"}</button>
           </header>
         )}
 
@@ -168,6 +168,8 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
                     </div>
                   </div>
                 ))}
+                <div className="sheet-section">Apariencia</div>
+                <SelectorTema tema={tema} onChange={setTema} />
                 <div className="sheet-section">Cuenta</div>
                 <div className="sheet-list">
                   <button onClick={() => { setMasAbierto(false); onConfig(); }}><span aria-hidden="true">⚙️</span> Configuración</button>

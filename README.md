@@ -31,18 +31,38 @@ El frontend y el backend deben actualizarse **juntos**: el frontend nuevo usa ac
 1. Abra la hoja → Extensiones → Apps Script, reemplace el código por `Code.gs` y guarde.
 2. Implementar → Gestionar implementaciones → editar la implementación existente → **Nueva versión** → Implementar. (Así la URL `/exec` no cambia.)
    - Ejecutar como: *Yo*. Quién tiene acceso: *Cualquier usuario*.
-3. Despliegue el frontend (Vercel).
-4. Inicie sesión como admin. Si usaba `admin` / `admin123`, la app pedirá cambiar la contraseña.
+   - Al guardar, Apps Script pedirá **autorizar el envío de correos** (`MailApp`, usado por la recuperación de contraseña). Acepte con la cuenta dueña de la hoja.
+3. Despliegue el frontend (Vercel: subir a `master`).
+4. Inicie sesión como admin. Con `admin123` o con una contraseña temporal, la app exige cambiarla antes de permitir cualquier otra acción (el servidor también lo exige).
 
 Migraciones automáticas (sin pérdida de datos):
 - Contraseñas en texto plano → hash SHA-256 con sal en el primer login correcto de cada usuario.
 - Hojas `Tarifas` / `Liquidaciones` (JSON en A1) → una fila por período en la primera escritura.
 - Hoja `Pagos` → se agrega la columna `Detalle` (montos de todos los servicios, incluidos los personalizados).
+- Hoja `Usuarios` → columna `debeCambiar`; hoja `Personas` → columna `pin` (hash). Se agregan solas al final.
+- Hashes de contraseña con otra cantidad de iteraciones → se recalculan en el próximo login.
 
 Recomendado antes de desplegar: Archivo → Hacer una copia de la hoja.
+
+## Pagos parciales
+
+Un período puede pagarse en varias partes. "Monto a pagar" propone el saldo pendiente y no acepta más que eso; cada pago se reparte entre los servicios en proporción a lo que falta de cada uno. Si una liquidación se corrige después de cobrar, la diferencia aparece como saldo pendiente (se puede cobrar) o como saldo a favor.
+
+## Recuperar una contraseña olvidada
+
+- **Usuario con email:** en el login, "¿Olvidó su contraseña?" → recibe un código de 6 dígitos por correo (vale 15 min, 5 intentos, máximo 3 pedidos por hora). Recuperar la contraseña también quita el bloqueo por intentos fallidos.
+- **Usuario sin email:** el administrador le asigna una contraseña temporal en *Usuarios*; al entrar se le obliga a cambiarla.
+- **Administrador sin email que perdió el acceso:** abra la hoja `Usuarios`, escriba una contraseña temporal (texto plano) en la celda `password` de su fila e inicie sesión con ella; el servidor la convierte en hash y le obliga a cambiarla. Recomendado: ponga un email real en el campo usuario del administrador para usar el código.
+
+## Consulta de deuda con PIN
+
+Por defecto la consulta pública sigue igual. Para proteger las deudas: en *Personas* asigne un PIN a cada inquilino (se muestra una sola vez y se puede enviar por WhatsApp) y luego active *Configuración → Exigir PIN para consultar la deuda*. Con eso los visitantes ya no reciben los pagos de nadie: cada inquilino elige su nombre y escribe su PIN. 5 PIN incorrectos bloquean la consulta de esa persona 15 min.
 
 ## Seguridad
 
 - El acceso admin requiere login validado en el servidor; el token de sesión dura 6 h.
-- Toda escritura exige token de administrador; 5 intentos fallidos bloquean ese usuario 15 min.
-- Visitantes anónimos solo reciben nombre/inmueble/factores de las personas y el total de cada pago (necesario para la consulta pública de deuda). Teléfonos, emails, notas y usuarios no salen del servidor.
+- Toda escritura exige token de administrador sin cambio de contraseña pendiente; 5 intentos fallidos bloquean ese usuario 15 min.
+- Contraseñas: SHA-256 con sal y 200 iteraciones, comparación en tiempo constante.
+- El id de cada pago lo genera el servidor; un mismo pago enviado dos veces en 2 min se rechaza.
+- Textos que empiezan con `= + - @` se guardan como texto (no como fórmula).
+- Visitantes anónimos solo reciben nombre/inmueble/factores de las personas y, si la consulta con PIN está apagada, el total de cada pago. Teléfonos, emails, notas, PINs y usuarios no salen del servidor.

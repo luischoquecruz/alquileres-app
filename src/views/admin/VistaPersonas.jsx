@@ -1,10 +1,78 @@
 import { useState } from "react";
 import { useMobile } from "../../hooks/useMobile.js";
-import { Field, PageHeader, Vacio } from "../../ui.jsx";
+import { BotonWhatsApp, Field, PageHeader, Vacio } from "../../ui.jsx";
+import { compartirWhatsApp } from "../../lib/whatsapp.js";
+
+// El PIN se gestiona aparte (setPin); su hash nunca se reenvía al guardar los datos de la persona
+const sinPin = ({ pin: _pin, ...resto }) => resto;
 
 const personaVacia = () => ({ nombre: "", inmueble: "", telefono: "", email: "", notas: "", habitaciones: "1", personas: "1", activo: true });
 
-export default function VistaPersonas({ personas, acciones }) {
+const pinAleatorio = () => {
+  const n = new Uint32Array(1);
+  crypto.getRandomValues(n);
+  return String(n[0] % 10000).padStart(4, "0");
+};
+
+// PIN con el que la persona consulta su deuda en la vista pública (si la configuración lo exige).
+// El servidor solo guarda un hash: el PIN se muestra una única vez, al asignarlo.
+function PinPersona({ persona, acciones, cfg, notificar }) {
+  const [abierto, setAbierto] = useState(false);
+  const [pin, setPin] = useState("");
+  const [asignado, setAsignado] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const valido = /^\d{4,8}$/.test(pin);
+
+  const guardar = async e => {
+    e.preventDefault();
+    if (!valido || enviando) return;
+    setEnviando(true);
+    const r = await acciones.asignarPin(persona.id, pin);
+    setEnviando(false);
+    if (!r) return;
+    setAsignado(pin);
+    setPin("");
+    setAbierto(false);
+  };
+
+  const quitar = async () => {
+    if (!confirm(`¿Quitar el PIN de ${persona.nombre}? No podrá consultar su deuda hasta que se le asigne uno nuevo.`)) return;
+    if (await acciones.asignarPin(persona.id, "")) setAsignado("");
+  };
+
+  const texto = codigo => `Hola ${persona.nombre}, su PIN para consultar su deuda en ${cfg?.appTitulo || "la app de alquileres"} es: *${codigo}*`;
+
+  return (
+    <div className="stack-sm" style={{ marginTop: 8 }}>
+      <div className="row">
+        <span className={`badge ${persona.tienePin ? "badge-ok" : ""}`}>{persona.tienePin ? "🔒 PIN asignado" : "Sin PIN"}</span>
+        {!abierto && (
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAbierto(true); setPin(pinAleatorio()); }}>
+            {persona.tienePin ? "Cambiar PIN" : "Asignar PIN"}
+          </button>
+        )}
+        {persona.tienePin && !abierto && <button type="button" className="btn btn-ghost btn-sm text-danger" onClick={quitar}>Quitar PIN</button>}
+      </div>
+      {abierto && (
+        <form className="row" onSubmit={guardar} style={{ flexWrap: "nowrap" }}>
+          <input className="input input-num input-mono" inputMode="numeric" maxLength={8} value={pin} style={{ maxWidth: 140 }}
+            onChange={e => setPin(e.target.value.replace(/\D/g, ""))} aria-label={`PIN de ${persona.nombre} (4 a 8 dígitos)`} />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!valido || enviando}>{enviando ? "Guardando…" : "Guardar PIN"}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAbierto(false)}>Cancelar</button>
+        </form>
+      )}
+      {asignado && (
+        <div role="status" className="alert alert-ok row-between">
+          <span>PIN de {persona.nombre}: <b className="input-mono">{asignado}</b> — compártalo ahora, no se volverá a mostrar.</span>
+          <BotonWhatsApp className="btn-sm" notificar={notificar}
+            onCompartir={() => compartirWhatsApp({ texto: texto(asignado), telefono: persona.telefono, codigoPais: cfg?.codigoPais })}>Enviar</BotonWhatsApp>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function VistaPersonas({ personas, acciones, cfg, notificar }) {
   const isMobile = useMobile();
   const [editando, setEditando] = useState(null);
   const [form, setForm] = useState(personaVacia());
@@ -27,7 +95,9 @@ export default function VistaPersonas({ personas, acciones }) {
     if (!form.nombre.trim()) return;
     const habitaciones = Math.max(1, parseInt(form.habitaciones, 10) || 1);
     const cantPersonas = Math.max(1, parseInt(form.personas, 10) || 1);
-    acciones.guardarPersona({ ...form, nombre: form.nombre.trim(), habitaciones, personas: cantPersonas, id: editando ?? Date.now() });
+    const previa = personas.find(p => p.id === editando);
+    // tienePin solo es informativo en pantalla (el servidor no lo guarda); se conserva para que el indicador no parpadee
+    acciones.guardarPersona({ ...form, nombre: form.nombre.trim(), habitaciones, personas: cantPersonas, id: editando ?? Date.now(), ...(previa?.tienePin ? { tienePin: true } : {}) });
     cancelar();
   };
 
@@ -87,7 +157,7 @@ export default function VistaPersonas({ personas, acciones }) {
                   <div className="grow">
                     <div className="item-title">{p.nombre}</div>
                     <div className="badges" style={{ marginTop: 6 }}>
-                      <button className={`badge ${activo ? "badge-ok" : "badge-warn"}`} onClick={() => acciones.guardarPersona({ ...p, activo: !activo })} title="Cambiar estado">
+                      <button className={`badge ${activo ? "badge-ok" : "badge-warn"}`} onClick={() => acciones.guardarPersona({ ...sinPin(p), activo: !activo })} title="Cambiar estado">
                         {activo ? "✅ Activo" : "⏸ Inactivo"}
                       </button>
                       {p.inmueble && <span className="badge badge-pink">🏠 {p.inmueble}</span>}
@@ -96,6 +166,7 @@ export default function VistaPersonas({ personas, acciones }) {
                       {p.email && <span className="badge badge-info">✉️ {p.email}</span>}
                     </div>
                     {p.notas && <div className="xsmall" style={{ color: "var(--text-comment)", fontStyle: "italic", marginTop: 6 }}>{p.notas}</div>}
+                    <PinPersona persona={p} acciones={acciones} cfg={cfg} notificar={notificar} />
                   </div>
                   <div className="actions">
                     <button className="btn btn-secondary btn-icon btn-sm" onClick={() => editar(p)} aria-label="Editar" title="Editar">✏️</button>

@@ -29,7 +29,8 @@ export const session = {
 export const KEYS = {
   sesion: "alquileres_sesion",
   gasUrl: "alquileres_gas_url",
-  darkMode: "alquileres_dark",
+  darkMode: "alquileres_dark", // valor antiguo (bool); se migra a `tema`
+  tema: "alquileres_tema",      // "sistema" | "claro" | "oscuro"
   cache: "alquileres_cache_publico",
   dbLocal: "alquileres_db_local",
 };

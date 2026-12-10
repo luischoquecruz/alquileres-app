@@ -13,6 +13,7 @@ export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiar
   const cuenta = useMemo(() => (persona ? estadoCuenta(persona, liquidaciones, servicios, activas, pagos) : null), [persona, liquidaciones, servicios, activas, pagos]);
   const pendientes = cuenta ? cuenta.periodos.filter(p => p.saldo > 0) : [];
   const deudaTotal = round1(pendientes.reduce((s, p) => s + p.saldo, 0));
+  const aFavor = cuenta ? round1(-cuenta.periodos.filter(p => p.saldo < 0).reduce((s, p) => s + p.saldo, 0)) : 0;
 
   const historial = useMemo(() => (persona
     ? pagos.filter(pg => pg.estado === "Pagado" && pagoEsDePersona(pg, persona)).sort((a, b) => Number(b.id) - Number(a.id))
@@ -45,6 +46,10 @@ export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiar
               <div className="stat-value">Bs.- {fmtMoney(cuenta?.totalPagado || 0)}</div>
             </div>
           </div>
+        )}
+
+        {aFavor > 0 && (
+          <div role="status" className="alert alert-ok">Saldo a favor — Bs.- {fmtMoney(aFavor)}. Pagó de más en algún período; consulte al administrador.</div>
         )}
 
         {pendientes.length > 0 && (

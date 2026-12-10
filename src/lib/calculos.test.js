@@ -2,8 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   SEReparto, montoServicio, detalleServicio, totalesPorPersona, estadoCuenta,
   serviciosDePersona, vincularPagos, totalFactorServicio,
+  saldoPeriodo, repartirPago, ultimoPeriodoLiquidado,
 } from "./calculos.js";
-import { esc, periodoKey } from "./format.js";
+import { esc, periodoKey, fmtMoney } from "./format.js";
+import { desdeHaceMeses } from "./filtros.js";
 
 const luz = { id: "luz", label: "Luz", reparto: SEReparto.HABITACIONES };
 const agua = { id: "agua", label: "Agua", reparto: SEReparto.PERSONAS };
@@ -141,5 +143,60 @@ describe("esc", () => {
   it("escapa HTML", () => {
     expect(esc('<img src=x onerror="a">')).toBe("&lt;img src=x onerror=&quot;a&quot;&gt;");
     expect(esc(null)).toBe("");
+  });
+});
+
+describe("pagos parciales", () => {
+  const liq = liqBase();
+  const pago = (total, montos, extra = {}) => ({ id: Math.random(), personaId: 1, periodoMes: "Marzo", periodoAnio: 2026, estado: "Pagado", total, montos, ...extra });
+
+  it("saldoPeriodo suma pagos parciales y calcula lo pendiente por servicio", () => {
+    const base = saldoPeriodo(ana, liq, servicios, personas, [], "Marzo", 2026);
+    expect(base.pagado).toBe(0);
+    expect(base.saldo).toBe(base.debe);
+    const pagos = [pago(500, { alquiler: 500 })];
+    const s = saldoPeriodo(ana, liq, servicios, personas, pagos, "Marzo", 2026);
+    expect(s.pagado).toBe(500);
+    expect(s.saldo).toBe(Math.round((base.debe - 500) * 10) / 10);
+    expect(s.pendientes.alquiler).toBeUndefined();
+    expect(s.pendientes.luz).toBe(base.detalles.luz);
+  });
+
+  it("saldoPeriodo devuelve saldo negativo (a favor) si se pagó de más", () => {
+    const base = saldoPeriodo(ana, liq, servicios, personas, [], "Marzo", 2026);
+    const s = saldoPeriodo(ana, liq, servicios, personas, [pago(base.debe + 20, {})], "Marzo", 2026);
+    expect(s.saldo).toBe(-20);
+  });
+
+  it("saldoPeriodo ignora pagos de otro período o no pagados", () => {
+    const pagos = [pago(100, {}, { periodoMes: "Abril" }), pago(100, {}, { estado: "Pendiente" })];
+    expect(saldoPeriodo(ana, liq, servicios, personas, pagos, "Marzo", 2026).pagado).toBe(0);
+  });
+
+  it("repartirPago reparte en proporción y suma exactamente el monto", () => {
+    const pendientes = { alquiler: 500, agua: 20, luz: 133.3 };
+    for (const monto of [0.1, 33.3, 100, 250.7, 653.3]) {
+      const r = repartirPago(monto, pendientes);
+      const suma = Math.round(Object.values(r).reduce((a, b) => a + b, 0) * 10) / 10;
+      expect(suma).toBe(monto);
+    }
+    expect(repartirPago(100, {})).toEqual({});
+    expect(repartirPago(0, pendientes)).toEqual({});
+  });
+
+  it("ultimoPeriodoLiquidado devuelve el período más reciente", () => {
+    expect(ultimoPeriodoLiquidado({})).toBeNull();
+    expect(ultimoPeriodoLiquidado({ "2026-03": {}, "2025-12": {}, "2026-11": {} })).toEqual({ mes: "Noviembre", anio: 2026 });
+  });
+});
+
+describe("formato y filtros", () => {
+  it("fmtMoney usa separador de miles boliviano", () => {
+    expect(fmtMoney(1500)).toBe("1.500,0");
+    expect(fmtMoney(12500.5)).toBe("12.500,5");
+  });
+  it("filtrosIniciales abarca 3 meses", () => {
+    expect(desdeHaceMeses(2, new Date(2026, 0, 15))).toBe("2025-11-01");
+    expect(desdeHaceMeses(2, new Date(2026, 11, 10))).toBe("2026-10-01");
   });
 });

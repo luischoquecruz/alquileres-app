@@ -170,3 +170,51 @@ export const vincularPagos = (pagos, personas) => pagos.map(pg => {
   const match = personas.find(p => mismoNombre(p.nombre, pg.inquilino));
   return match ? { ...pg, personaId: String(match.id) } : pg;
 });
+
+// ── Pagos parciales ─────────────────────────────────────────
+
+// Lo pagado de cada servicio en un período, según el detalle `montos` de cada pago.
+const pagadoPorServicio = pagosPeriodo => {
+  const r = {};
+  pagosPeriodo.forEach(pg => {
+    const montos = pg.montos || {};
+    Object.keys(montos).forEach(k => { r[k] = (r[k] || 0) + (Number(montos[k]) || 0); });
+  });
+  return r;
+};
+
+// Estado de un período para una persona: lo que debe, lo pagado (sumando pagos parciales),
+// el saldo (negativo = saldo a favor) y lo que falta por servicio.
+export const saldoPeriodo = (persona, liqPeriodo, servicios, personasBase, pagos, mes, anio) => {
+  const vacio = { debe: 0, pagado: 0, saldo: 0, detalles: {}, pendientes: {} };
+  if (!persona) return vacio;
+  const { detalles, total } = liqPeriodo ? totalesPersona(liqPeriodo, persona, servicios, personasBase) : { detalles: {}, total: 0 };
+  const delPeriodo = pagosDePersonaPeriodo(pagos, persona, mes, anio);
+  const pagado = round1(delPeriodo.reduce((s, pg) => s + (Number(pg.total) || 0), 0));
+  const porServicio = pagadoPorServicio(delPeriodo);
+  const pendientes = {};
+  Object.keys(detalles).forEach(id => {
+    const falta = round1(Math.max(0, (Number(detalles[id]) || 0) - (porServicio[id] || 0)));
+    if (falta > 0) pendientes[id] = falta;
+  });
+  return { debe: total, pagado, saldo: round1(total - pagado), detalles, pendientes };
+};
+
+// Reparte un pago (parcial o total) entre los servicios pendientes, en proporción a lo que falta
+// de cada uno. Las partes suman exactamente `monto` (en décimos).
+export const repartirPago = (monto, pendientes) => {
+  const ids = Object.keys(pendientes || {}).filter(id => Number(pendientes[id]) > 0);
+  if (!ids.length || !(Number(monto) > 0)) return {};
+  const partes = repartirExacto(Number(monto), ids.map(id => Number(pendientes[id])));
+  const r = {};
+  ids.forEach((id, i) => { if (partes[i] > 0) r[id] = partes[i]; });
+  return r;
+};
+
+// Último período con liquidación cargada, para abrir las vistas en un período con datos.
+export const ultimoPeriodoLiquidado = liquidaciones => {
+  const claves = Object.keys(liquidaciones || {}).filter(k => /^\d{4}-\d{2}$/.test(k)).sort();
+  if (!claves.length) return null;
+  const { mes, anio } = periodoDeKey(claves[claves.length - 1]);
+  return { mes, anio: Number(anio) };
+};

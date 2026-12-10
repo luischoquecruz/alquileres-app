@@ -1,4 +1,5 @@
 // Piezas de UI compartidas por todas las vistas. Los estilos viven en index.css.
+import { useId } from "react";
 import { meses, periodoKey, periodoDeKey } from "./lib/format.js";
 
 export const Label = ({ children }) => <span className="label">{children}</span>;
@@ -112,5 +113,22 @@ export function PeriodoSelector({ mes, anio, onChange, periodos = [], etiquetaPe
         </div>
       )}
     </div>
+  );
+}
+
+// Apariencia: seguir al sistema, claro u oscuro. Radios nativos: accesibles con teclado y lector de pantalla.
+const TEMAS = [["sistema", "Sistema", "◐"], ["claro", "Claro", "☀"], ["oscuro", "Oscuro", "☾"]];
+export function SelectorTema({ tema, onChange, sobreOscuro = false, compacto = false }) {
+  const nombre = useId();
+  return (
+    <fieldset className={`tema ${sobreOscuro ? "tema-on-dark" : ""}`}>
+      <legend>Apariencia</legend>
+      {TEMAS.map(([id, label, icono]) => (
+        <label key={id} title={label}>
+          <input type="radio" name={nombre} value={id} checked={tema === id} onChange={() => onChange(id)} aria-label={compacto ? label : undefined} />
+          <span aria-hidden="true">{icono}</span>{!compacto && <span>{label}</span>}
+        </label>
+      ))}
+    </fieldset>
   );
 }

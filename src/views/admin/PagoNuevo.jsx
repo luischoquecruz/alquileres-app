@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { getLiq, pagosDePersonaPeriodo } from "../../lib/calculos.js";
+import { getLiq, saldoPeriodo, repartirPago, ultimoPeriodoLiquidado } from "../../lib/calculos.js";
 import { emptyForm, fmtMoney, round1 } from "../../lib/format.js";
 import { BotonWhatsApp, Field, Mensaje, PageHeader, PeriodoSelector } from "../../ui.jsx";
 import { compartirWhatsApp, textoRecibo } from "../../lib/whatsapp.js";
@@ -18,9 +18,18 @@ const Paso = ({ n, titulo, children }) => (
   </section>
 );
 
+// Formulario vacío en el mes actual o, si ese mes no está liquidado, en el último período liquidado.
+const formInicial = liquidaciones => {
+  const f = emptyForm();
+  if (getLiq(liquidaciones, f.periodoMes, f.periodoAnio)) return f;
+  const ult = ultimoPeriodoLiquidado(liquidaciones);
+  return ult ? { ...f, periodoMes: ult.mes, periodoAnio: Number(ult.anio) } : f;
+};
+
 export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
   const { personas, servicios, liquidaciones, pagos } = datos;
-  const [form, setForm] = useState(emptyForm());
+  const [form, setForm] = useState(() => formInicial(liquidaciones));
+  const [montoPagar, setMontoPagar] = useState(null); // null = el saldo pendiente completo
   const [guardado, setGuardado] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
@@ -32,6 +41,14 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
   const calculo = useMontos(servicios, liqPeriodo, persona, activas);
   const listo = form.personaId && form.periodoMes && form.periodoAnio;
   const recibido = Number(form.montoRecibido);
+
+  // Lo que la persona debe en el período, lo que ya pagó (pagos parciales) y lo que falta por servicio
+  const cuenta = useMemo(() => (persona && liqPeriodo
+    ? saldoPeriodo(persona, liqPeriodo, servicios, activas, pagos, form.periodoMes, form.periodoAnio)
+    : null), [persona, liqPeriodo, servicios, activas, pagos, form.periodoMes, form.periodoAnio]);
+  const saldo = cuenta ? round1(cuenta.saldo) : 0;
+  const aPagar = montoPagar === null ? saldo : round1(Number(montoPagar));
+  const yaPagado = !!cuenta && saldo <= 0 && cuenta.debe > 0;
 
   const boleta = pago => {
     if (!imprimirBoleta({ cfg, pago, servicios })) notificar("El navegador bloqueó la ventana de impresión. Permita ventanas emergentes.", "error");
@@ -47,34 +64,39 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
     if (!liqPeriodo) return setError("No hay liquidación configurada para este período.");
     const faltan = ["personaId", "metodo", "fecha", ...(cfg.requiereNotas ? ["notas"] : [])].filter(k => !form[k]);
     if (faltan.length) return setError("Complete todos los campos obligatorios (*).");
-    if (calculo.total <= 0) return setError("El total a pagar debe ser mayor a cero.");
+    if (!cuenta || cuenta.debe <= 0) return setError("Esta persona no tiene montos en la liquidación de este período.");
+    if (yaPagado) return setError(`✅ ${persona.nombre} ya está pagado para ${form.periodoMes} ${form.periodoAnio}.`);
+    if (!(aPagar > 0)) return setError("El monto a pagar debe ser mayor a cero.");
+    if (aPagar > saldo) return setError(`El monto a pagar (Bs.- ${fmtMoney(aPagar)}) supera el saldo pendiente (Bs.- ${fmtMoney(saldo)}).`);
     if (!(recibido > 0)) return setError("Indique el monto recibido.");
-    if (recibido < calculo.total) return setError(`El monto recibido (Bs.- ${fmtMoney(recibido)}) es menor al total (Bs.- ${fmtMoney(calculo.total)}).`);
-    if (pagosDePersonaPeriodo(pagos, persona, form.periodoMes, form.periodoAnio).length) {
-      return setError(`⚠️ ${persona.nombre} ya tiene un pago registrado para ${form.periodoMes} ${form.periodoAnio}.`);
-    }
+    if (recibido < aPagar) return setError(`El monto recibido (Bs.- ${fmtMoney(recibido)}) es menor al monto a pagar (Bs.- ${fmtMoney(aPagar)}).`);
     setError("");
     setEnviando(true);
+    // Reparte lo cobrado entre los servicios que aún tienen saldo, para que el detalle sume exactamente el total
+    const montos = repartirPago(aPagar, cuenta.pendientes);
     const pago = {
       ...form,
       inquilino: persona.nombre,
-      id: Date.now(),
       montoRecibido: recibido,
-      cambio: round1(recibido - calculo.total),
-      montos: calculo.montos,
-      total: calculo.total,
+      cambio: round1(recibido - aPagar),
+      montos: Object.keys(montos).length ? montos : repartirPago(aPagar, cuenta.detalles),
+      total: aPagar,
       estado: "Pagado",
+      saldoRestante: round1(saldo - aPagar),
+      pagadoAntes: round1(cuenta.pagado),
     };
     const r = await acciones.registrarPago(pago);
     setEnviando(false);
     if (!r) return;
-    setGuardado(pago);
-    setForm(emptyForm());
+    const registrado = { ...pago, id: r.id, creadoEn: r.creadoEn };
+    setGuardado(registrado);
+    setForm(formInicial(liquidaciones));
+    setMontoPagar(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    boleta(pago);
+    boleta(registrado);
   };
 
-  const cambioOk = recibido >= calculo.total;
+  const cambioOk = recibido >= aPagar;
 
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }}>
@@ -85,6 +107,9 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
           <div style={{ fontSize: 32 }} aria-hidden="true">✅</div>
           <div className="strong text-ok" style={{ fontSize: 17 }}>{cfg.textos.mensajeExito}</div>
           <div className="small text-ok" style={{ marginTop: 4, fontWeight: 600 }}>{guardado.inquilino} — Total: Bs.- {fmtMoney(guardado.total)}</div>
+          {guardado.saldoRestante > 0 && (
+            <div className="small" style={{ marginTop: 4 }}>Pago parcial · queda un saldo de Bs.- {fmtMoney(guardado.saldoRestante)} para {guardado.periodoMes} {guardado.periodoAnio}</div>
+          )}
           <div className="row" style={{ justifyContent: "center", marginTop: 14 }}>
             <button className="btn btn-primary" onClick={() => boleta(guardado)}>🖨️ Imprimir boleta</button>
             <BotonWhatsApp onCompartir={() => enviarRecibo(guardado)} notificar={notificar}>Enviar recibo</BotonWhatsApp>
@@ -96,11 +121,11 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
       <div className="card card-body stack" style={{ gap: 22 }}>
         <Paso n={1} titulo="Inquilino y período">
           <Field as="div" label="Inquilino *">
-            <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre }))} />
+            <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => { setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre })); setMontoPagar(null); }} />
           </Field>
           <Field as="div" label="Período *">
             <PeriodoSelector mes={form.periodoMes} anio={form.periodoAnio} periodos={Object.keys(liquidaciones)} etiquetaPeriodos="Liquidados:"
-              onChange={(m, a) => setForm(p => ({ ...p, periodoMes: m, periodoAnio: a }))} />
+              onChange={(m, a) => { setForm(p => ({ ...p, periodoMes: m, periodoAnio: a })); setMontoPagar(null); }} />
           </Field>
           {!liqPeriodo && (
             <Mensaje tipo="warn">⚠️ No hay liquidación configurada para {form.periodoMes} {form.periodoAnio}. Créela en la sección Liquidaciones.</Mensaje>
@@ -110,6 +135,15 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
         {listo && liqPeriodo && (
           <Paso n={2} titulo="Montos">
             <DetalleMontos liqPeriodo={liqPeriodo} periodoLabel={`${form.periodoMes} ${form.periodoAnio}`} calculo={calculo} />
+            {cuenta && (
+              <div className="resumen-saldo" aria-label="Estado del período">
+                <div><div className="l">Total del período</div><div className="v">{fmtMoney(cuenta.debe)}</div></div>
+                <div><div className="l">Ya pagado</div><div className="v">{fmtMoney(cuenta.pagado)}</div></div>
+                <div><div className="l">{saldo < 0 ? "Saldo a favor" : "Saldo pendiente"}</div>
+                  <div className={`v ${saldo > 0 ? "text-danger" : "saldo-favor"}`}>{fmtMoney(Math.abs(saldo))}</div></div>
+              </div>
+            )}
+            {yaPagado && <Mensaje tipo="ok">✅ {persona.nombre} ya está pagado para {form.periodoMes} {form.periodoAnio}.</Mensaje>}
           </Paso>
         )}
 
@@ -123,6 +157,12 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
               </select>
             </Field>
           </div>
+          {listo && cuenta && !yaPagado && (
+            <Field label="Monto a pagar *" hint={`Por defecto el saldo pendiente (Bs.- ${fmtMoney(saldo)}). Puede cobrar menos: quedará como pago parcial.`}>
+              <input className="input input-num" type="number" inputMode="decimal" step="0.1" min="0" max={saldo}
+                value={montoPagar ?? String(saldo)} onChange={e => setMontoPagar(e.target.value)} />
+            </Field>
+          )}
           {listo && (
             <div className="form-grid-2">
               <Field label="Monto recibido *">
@@ -130,7 +170,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
               </Field>
               <Field as="div" label="Cambio">
                 <div className="input input-static num" style={{ color: form.montoRecibido === "" ? "var(--text-muted)" : cambioOk ? "var(--tag-pagado-text)" : "var(--danger-text)", fontSize: 17 }}>
-                  {form.montoRecibido === "" ? "—" : cambioOk ? `Bs.- ${fmtMoney(round1(recibido - calculo.total))}` : `Faltan Bs.- ${fmtMoney(round1(calculo.total - recibido))}`}
+                  {form.montoRecibido === "" ? "—" : cambioOk ? `Bs.- ${fmtMoney(round1(recibido - aPagar))}` : `Faltan Bs.- ${fmtMoney(round1(aPagar - recibido))}`}
                 </div>
               </Field>
             </div>
@@ -143,7 +183,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
         </Paso>
 
         <Mensaje tipo="error">{error}</Mensaje>
-        <button className="btn btn-primary btn-lg btn-block" onClick={enviar} disabled={enviando || !liqPeriodo}>
+        <button className="btn btn-primary btn-lg btn-block" onClick={enviar} disabled={enviando || !liqPeriodo || yaPagado}>
           {enviando ? "Guardando…" : cfg.textos.botonEnviar}
         </button>
       </div>

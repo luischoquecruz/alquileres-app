@@ -70,6 +70,8 @@ export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, o
             <div className="stack">
               <label className="check"><input type="checkbox" checked={draft.mostrarCampoNotas} onChange={e => set("mostrarCampoNotas", e.target.checked)} /> Mostrar campo Notas / Comprobante</label>
               <label className="check"><input type="checkbox" checked={draft.requiereNotas} onChange={e => set("requiereNotas", e.target.checked)} /> Notas obligatorias</label>
+              <label className="check"><input type="checkbox" checked={!!draft.consultaConPin} onChange={e => set("consultaConPin", e.target.checked)} /> Exigir PIN para consultar la deuda en la vista pública</label>
+              <p className="hint" style={{ marginTop: -8 }}>Con esta opción nadie puede ver pagos ni deudas sin el PIN de la persona. Asigne los PIN en <b>Personas</b> antes de activarla.</p>
               <Field label="Código de país para WhatsApp" hint="Se antepone a los teléfonos locales de los inquilinos (Bolivia: 591)">
                 <input className="input" inputMode="numeric" value={draft.codigoPais ?? ""} onChange={e => set("codigoPais", e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 160 }} />
               </Field>

@@ -304,7 +304,8 @@ export function imprimirBoleta({ cfg, pago, servicios }) {
     ${fila("Boleta N.º", esc(String(pago.id).slice(-6)))}${fila("Fecha", fmtDate(pago.fecha))}${fila("Período", `${esc(pago.periodoMes)} ${esc(pago.periodoAnio)}`)}
     <div style="margin:6px 0"><b>${esc(pago.inquilino)}</b></div>
     <div class="items">${lineasMontos(pago, servicios).map(({ s, monto }) => fila(`${esc(s.label)}`, bs(monto))).join("")}</div>
-    <div class="row tot"><span>TOTAL</span><span>${bs(pago.total)}</span></div>
+    <div class="row tot"><span>${Number(pago.saldoRestante) > 0 ? "PAGO PARCIAL" : "TOTAL"}</span><span>${bs(pago.total)}</span></div>
+    ${Number(pago.pagadoAntes) > 0 ? fila("Pagado antes", bs(pago.pagadoAntes)) : ""}${Number(pago.saldoRestante) > 0 ? fila("<b>Saldo pendiente</b>", `<b>${bs(pago.saldoRestante)}</b>`) : ""}
     ${fila("Método", esc(pago.metodo))}${fila("Recibido", bs(Number(pago.montoRecibido) || 0))}${fila("Cambio", bs(Number(pago.cambio) || 0))}
     ${pago.notas ? `<div style="font-size:10px;font-style:italic;margin-top:6px">"${esc(pago.notas)}"</div>` : ""}
     <div class="ft c"><div style="font-weight:700;font-size:12px;color:#111;margin-bottom:2px">¡Gracias por su pago!</div>${new Date().toLocaleString("es-ES")}</div>`;

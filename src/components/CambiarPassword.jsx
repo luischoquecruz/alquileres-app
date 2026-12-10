@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Modal, Field, Mensaje } from "../ui.jsx";
 
-export default function CambiarPassword({ obligatorio, onGuardar, onClose }) {
-  const [actual, setActual] = useState(obligatorio ? "admin123" : "");
+// `obligatorio`: la contraseña es temporal o la de fábrica; el servidor no permite nada más
+// hasta cambiarla, así que no se puede cerrar (solo cerrar sesión).
+export default function CambiarPassword({ obligatorio, onGuardar, onClose, onLogout }) {
+  const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [repetir, setRepetir] = useState("");
   const [error, setError] = useState("");
@@ -10,8 +12,10 @@ export default function CambiarPassword({ obligatorio, onGuardar, onClose }) {
 
   const enviar = async e => {
     e.preventDefault();
+    if (!actual) return setError("Ingrese su contraseña actual");
     if (nueva.length < 6) return setError("La nueva contraseña debe tener al menos 6 caracteres");
     if (nueva !== repetir) return setError("Las contraseñas no coinciden");
+    if (nueva === actual) return setError("La nueva contraseña debe ser distinta de la actual");
     setError("");
     setEnviando(true);
     const ok = await onGuardar(actual, nueva);
@@ -26,21 +30,23 @@ export default function CambiarPassword({ obligatorio, onGuardar, onClose }) {
           <div style={{ fontSize: 34, textAlign: "center" }} aria-hidden="true">🔑</div>
           <h2 className="modal-title">Cambiar contraseña</h2>
         </div>
-        {obligatorio && <Mensaje tipo="warn">Está usando la contraseña por defecto. Cámbiela para proteger el sistema.</Mensaje>}
-        <Mensaje tipo="error">{error}</Mensaje>
-        {!obligatorio && (
-          <Field label="Contraseña actual">
-            <input className="input" type="password" autoComplete="current-password" value={actual} onChange={e => setActual(e.target.value)} />
-          </Field>
+        {obligatorio && (
+          <Mensaje tipo="warn">Está usando una contraseña temporal o la contraseña por defecto. Cámbiela para continuar.</Mensaje>
         )}
+        <Mensaje tipo="error">{error}</Mensaje>
+        <Field label={obligatorio ? "Contraseña actual (la temporal)" : "Contraseña actual"}>
+          <input className="input" type="password" autoComplete="current-password" autoFocus value={actual} onChange={e => setActual(e.target.value)} />
+        </Field>
         <Field label="Nueva contraseña" hint="Mínimo 6 caracteres">
-          <input className="input" type="password" autoComplete="new-password" autoFocus value={nueva} onChange={e => setNueva(e.target.value)} />
+          <input className="input" type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} />
         </Field>
         <Field label="Repetir nueva contraseña">
           <input className="input" type="password" autoComplete="new-password" value={repetir} onChange={e => setRepetir(e.target.value)} />
         </Field>
         <div className="form-grid-2">
-          <button type="button" className="btn btn-secondary" onClick={onClose}>{obligatorio ? "Más tarde" : "Cancelar"}</button>
+          {obligatorio
+            ? <button type="button" className="btn btn-secondary" onClick={onLogout}>Cerrar sesión</button>
+            : <button type="button" className="btn btn-secondary" onClick={onClose}>Cancelar</button>}
           <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? "Guardando…" : "Guardar"}</button>
         </div>
       </form>
