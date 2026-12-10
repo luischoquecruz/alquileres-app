@@ -23,7 +23,7 @@ export const PageHeader = ({ title, sub, children }) => (
       <h1 className="page-title">{title}</h1>
       {sub && <p className="page-sub">{sub}</p>}
     </div>
-    {children}
+    {children && <div className="page-actions">{children}</div>}
   </div>
 );
 

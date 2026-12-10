@@ -740,3 +740,95 @@ button.badge { cursor: pointer; }
 .chevron.icono { font-size: inherit; }
 .collapse-trigger[aria-expanded="true"] .chevron, .combo-trigger[aria-expanded="true"] .chevron { transform: rotate(180deg); }
 .local-badge { justify-content: center; }
+
+/* ══ Pantallas grandes y celulares (ajuste de tamaños) ════════════
+   Vista pública: dos columnas cuando hay detalle que mostrar.
+   Panel: más ancho útil, listas en dos columnas y letra algo mayor en monitores grandes.
+   Celular: botones, íconos y navegación un poco más compactos (blancos táctiles ≥ 40 px). */
+.btn > svg { flex-shrink: 0; }
+.page-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.liq-servicios { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+.publica-grid { display: flex; flex-direction: column; gap: 16px; }
+.publica-col-det:empty { display: none; }
+
+@media (min-width: 1100px) {
+  .public-inner:has(.publica-col-det:not(:empty)) { max-width: 1120px; }
+  .publica-grid:has(.publica-col-det:not(:empty)) {
+    display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 28px; align-items: start;
+  }
+  .publica-grid:has(.publica-col-det:not(:empty)) .publica-col-sel { position: sticky; top: 24px; }
+}
+
+@media (min-width: 1280px) {
+  .u-mw-760 { max-width: 1120px; }
+  .cobro-lista { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cobro-lista .cobro-fila:nth-child(odd) { border-right: 1px solid var(--border); }
+}
+
+@media (min-width: 1440px) {
+  :root { --sidebar-w: 272px; }
+  .admin-content { max-width: 1560px; padding: 32px 44px 56px; }
+  .admin-content .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); align-items: start; }
+  .u-mw-640 { max-width: 760px; }
+}
+
+@media (min-width: 1600px) {
+  :root { font-size: 16px; --tap: 46px; }
+  .btn { font-size: 15px; }
+  .btn-sm { font-size: 14px; min-height: 38px; }
+  .input, .select, .textarea { font-size: 16px; }
+  .label, .small, .item-meta, .page-sub, .card-sub, .hint { font-size: 14px; }
+  .xsmall, .badge { font-size: 13px; }
+  .page-title { font-size: 26px; }
+  .card-title { font-size: 17px; }
+  .item-title { font-size: 16px; }
+  .table { font-size: 15px; }
+  .nav-item { font-size: 15px; min-height: 46px; }
+  .stat-value { font-size: 28px; }
+  .total-value { font-size: 30px; }
+  .hero-title { font-size: 26px; }
+  .hero-sub { font-size: 15px; }
+  .icono { width: 20px; height: 20px; }
+}
+
+@media (min-width: 2200px) {
+  :root { font-size: 17px; --tap: 50px; --sidebar-w: 300px; }
+  .admin-content { max-width: 1880px; }
+  .btn, .nav-item { font-size: 16px; }
+  .input, .select, .textarea { font-size: 17px; }
+  .label, .small, .item-meta, .page-sub, .card-sub, .hint { font-size: 15px; }
+  .page-title { font-size: 30px; }
+  .card-title { font-size: 19px; }
+  .item-title { font-size: 17px; }
+  .table { font-size: 16px; }
+  .public-inner:has(.publica-col-det:not(:empty)) { max-width: 1320px; }
+  .icono { width: 22px; height: 22px; }
+}
+
+@media (max-width: 767px) {
+  .page-header > .page-actions { width: 100%; }
+  .page-actions > .btn { flex: 1 1 auto; }
+  :root { --tap: 40px; --bottom-nav-h: 58px; }
+  .btn { padding: 0 14px; gap: 6px; font-size: 13.5px; }
+  .btn-sm { min-height: 32px; padding: 0 10px; font-size: 12.5px; }
+  .btn-icon { padding: 0; }
+  .btn-icon.btn-sm { width: 32px; }
+  .btn-lg { min-height: 46px; font-size: 15px; }
+  .btn .icono, .badge .icono, .con-icono .icono, .alert .icono, .nav-item .icono { width: 16px; height: 16px; }
+  .chip { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .toggle-pill { min-height: 34px; padding: 0 10px; font-size: 12.5px; }
+  .tema label { min-height: 32px; padding: 0 8px; }
+  .tema .icono { width: 15px; height: 15px; }
+  .topbar-section { font-size: 16px; }
+  .topbar .icono { width: 18px; height: 18px; }
+  .bottom-nav button { font-size: 10.5px; }
+  .bottom-nav .icono { width: 20px; height: 20px; }
+  .sheet-tile { min-height: 72px; }
+  .sheet-tile .icono { width: 20px; height: 20px; }
+  .avatar { width: 36px; height: 36px; font-size: 15px; }
+  .page-title { font-size: 19px; }
+  .item-title { font-size: 14.5px; }
+  .total-value { font-size: 21px; }
+  .cobro-fila { padding: 10px 14px; min-height: 52px; gap: 12px; }
+  .cobro-check { width: 22px; height: 22px; }
+}
