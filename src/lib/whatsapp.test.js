@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { numeroWhatsApp, enlaceWhatsApp, textoCobroLiquidacion, textoEstadoCuenta, textoInformeFinanciero, textoResumenPersonas } from "./whatsapp.js";
+import { numeroWhatsApp, enlaceWhatsApp, textoCobroLiquidacion, textoEstadoCuenta, textoInformeFinanciero, textoResumenPersonas, textoRecordatorioDeuda } from "./whatsapp.js";
 
 const cfg = { orgNombre: "EGI", orgSubtitulo: "Alquileres" };
 const agua = { id: "agua", label: "Agua", icon: "💧" };
@@ -52,5 +52,15 @@ describe("mensajes", () => {
     expect(t).toContain("• Ana: *Bs.- 12,0* (Oct 2026)");
     expect(t).toContain("• Beto: ✅ Al día");
     expect(t).toContain("*Deuda total: Bs.- 12,0* · 1 con deuda de 2");
+  });
+});
+
+describe("textoRecordatorioDeuda", () => {
+  it("menciona a la persona, el período y el saldo con formato boliviano", () => {
+    const t = textoRecordatorioDeuda({ cfg, nombre: "Marina", mes: "Noviembre", anio: 2026, saldo: 1250.5 });
+    expect(t).toContain("Hola Marina");
+    expect(t).toContain("*Bs.- 1.250,5*");
+    expect(t).toContain("*Noviembre 2026*");
+    expect(t).toContain("_EGI — Alquileres_");
   });
 });

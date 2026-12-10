@@ -3,7 +3,7 @@ import { SEReparto, serviciosDePersona, detalleServicio } from "../lib/calculos.
 import { round1 } from "../lib/format.js";
 
 export const labelReparto = r =>
-  r === SEReparto.HABITACIONES ? "🏠 por habitaciones" : r === SEReparto.PERSONAS ? "👥 por personas" : "🏷️ 1 pago";
+  r === SEReparto.HABITACIONES ? "por habitaciones" : r === SEReparto.PERSONAS ? "por personas" : "1 pago";
 
 // Montos de una persona en una liquidación: { servicios, detalles: {id: detalle}, montos: {id: n}, total }
 export function useMontos(servicios, liqPeriodo, persona, activas) {

@@ -3,6 +3,7 @@ import { estadoCuenta, pagoEsDePersona } from "../lib/calculos.js";
 import { fmtMoney, fmtDate, round1 } from "../lib/format.js";
 import { Vacio } from "../ui.jsx";
 import CambiarPassword from "../components/CambiarPassword.jsx";
+import { IcoAlerta, IcoEnlace, IcoHistorial, IcoLlave, IcoOk, IcoRecibo, IcoSalir } from "../iconos.jsx";
 
 export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiarPassword }) {
   const { personas, servicios, liquidaciones, pagos } = datos;
@@ -23,23 +24,23 @@ export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiar
     <div className="public">
       {cambiarPass && <CambiarPassword cfg={cfg} onGuardar={onCambiarPassword} onClose={() => setCambiarPass(false)} />}
       <div className="public-inner">
-        <header className="hero" style={{ textAlign: "left" }}>
+        <header className="hero u-t-left">
           <div className="hero-eyebrow">{cfg.orgNombre} — {cfg.orgSubtitulo}</div>
-          <h1 className="hero-title">👋 Hola, {persona ? persona.nombre : sesion.nombre}</h1>
+          <h1 className="hero-title">Hola, {persona ? persona.nombre : sesion.nombre}</h1>
           <p className="hero-sub">{persona?.inmueble || "Panel del inquilino"}</p>
-          <div className="hero-actions" style={{ justifyContent: "flex-start" }}>
-            <button className="btn btn-sm btn-on-dark" onClick={() => setCambiarPass(true)}>🔑 Contraseña</button>
-            <button className="btn btn-sm btn-on-dark" onClick={onLogout}>🚪 Cerrar sesión</button>
+          <div className="hero-actions u-jc-start">
+            <button className="btn btn-sm btn-on-dark" onClick={() => setCambiarPass(true)}><IcoLlave />Contraseña</button>
+            <button className="btn btn-sm btn-on-dark" onClick={onLogout}><IcoSalir />Cerrar sesión</button>
           </div>
         </header>
 
-        {!persona && <Vacio icon="🔗">Su usuario no está vinculado a ningún inquilino. Consulte al administrador.</Vacio>}
+        {!persona && <Vacio icon={<IcoEnlace size={28} />}>Su usuario no está vinculado a ningún inquilino. Consulte al administrador.</Vacio>}
 
         {persona && (
-          <div className="stats" style={{ gridTemplateColumns: "1fr 1fr" }}>
-            <div className="card stat" style={deudaTotal > 0 ? { background: "var(--bg-error)", borderColor: "var(--danger-text)" } : undefined}>
+          <div className="stats stats-2">
+            <div className={`card stat ${deudaTotal > 0 ? "stat-deuda" : ""}`}>
               <div className="stat-label">Saldo pendiente</div>
-              <div className={`stat-value ${deudaTotal > 0 ? "text-danger" : "text-ok"}`}>{deudaTotal > 0 ? `Bs.- ${fmtMoney(deudaTotal)}` : "Al día ✅"}</div>
+              <div className={`stat-value ${deudaTotal > 0 ? "text-danger" : "text-ok"}`}>{deudaTotal > 0 ? `Bs.- ${fmtMoney(deudaTotal)}` : <>Al día <IcoOk /></>}</div>
             </div>
             <div className="card stat">
               <div className="stat-label">Total pagado</div>
@@ -54,9 +55,9 @@ export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiar
 
         {pendientes.length > 0 && (
           <div className="card">
-            <div className="card-header card-title">⚠️ Períodos pendientes</div>
+            <div className="card-header card-title"><IcoAlerta />Períodos pendientes</div>
             {pendientes.map(p => (
-              <div key={p.key} className="list-item" style={{ borderBottom: "1px solid var(--border-light)" }}>
+              <div key={p.key} className="list-item u-bb-border-light">
                 <div className="grow strong">{p.label}</div>
                 <div className="strong num text-danger">Bs.- {fmtMoney(p.saldo)}</div>
               </div>
@@ -65,12 +66,12 @@ export default function VistaInquilino({ cfg, sesion, datos, onLogout, onCambiar
         )}
 
         {persona && (historial.length === 0 ? (
-          <Vacio icon="🧾">No hay pagos registrados a su nombre.</Vacio>
+          <Vacio icon={<IcoRecibo size={28} />}>No hay pagos registrados a su nombre.</Vacio>
         ) : (
           <div className="card">
-            <div className="card-header card-title">📋 Historial de pagos ({historial.length})</div>
+            <div className="card-header card-title"><IcoHistorial />Historial de pagos ({historial.length})</div>
             {historial.map(s => (
-              <div key={s.id} className="list-item" style={{ borderBottom: "1px solid var(--border-light)" }}>
+              <div key={s.id} className="list-item u-bb-border-light">
                 <div className="grow">
                   <div className="strong">{s.periodoMes} {s.periodoAnio}</div>
                   <div className="item-meta">{fmtDate(s.fecha)} · {cfg.metodosIconos?.[s.metodo] || "💳"} {s.metodo}</div>

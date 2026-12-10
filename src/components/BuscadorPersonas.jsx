@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useId } from "react";
+import { IcoChevron } from "../iconos.jsx";
 
 // Selector de persona con búsqueda. Patrón combobox de WAI-ARIA: el campo de búsqueda tiene el foco
 // y las flechas mueven la opción activa (aria-activedescendant); Enter elige y Escape cierra.
@@ -63,10 +64,10 @@ export default function BuscadorPersonas({ personas, value, onChange, placeholde
       <button ref={triggerRef} type="button" className="input combo-trigger" onClick={() => (abierto ? cerrar() : abrir())}
         onKeyDown={e => { if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !abierto) { e.preventDefault(); abrir(); } }}
         aria-expanded={abierto} aria-haspopup="listbox">
-        <span className="truncate" style={{ color: perSel ? "var(--text-main)" : "var(--text-muted)" }}>
+        <span className={`truncate ${perSel ? "" : "muted"}`}>
           {perSel ? `${perSel.nombre}${perSel.inmueble ? ` — ${perSel.inmueble}` : ""}` : placeholder || "Seleccione un inquilino"}
         </span>
-        <span className="chevron" aria-hidden="true">▼</span>
+        <IcoChevron className="chevron" />
       </button>
       {abierto && (
         <div className="combo-panel">
@@ -78,7 +79,7 @@ export default function BuscadorPersonas({ personas, value, onChange, placeholde
           </div>
           <div ref={listaRef} id={idLista} role="listbox" aria-label="Personas" className="combo-list">
             {filtradas.length === 0 ? (
-              <div className="muted small" style={{ padding: 16, textAlign: "center" }}>Sin resultados</div>
+              <div className="muted small u-p-16 u-t-center">Sin resultados</div>
             ) : filtradas.map((p, i) => (
               <div key={p.id} id={idOpcion(p.id)} role="option"
                 className={`combo-option ${i === indiceActivo ? "activa" : ""}`}

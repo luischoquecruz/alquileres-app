@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { mesActual, anioActual, periodoKey, periodoDeKey, fmtNum } from "../../lib/format.js";
 import { Field, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
+import { IcoAlerta, IcoEditar, IcoGuardar, IcoOk, IcoTarifas } from "../../iconos.jsx";
 
 // Tarifa = monto total de la factura del servicio en el período (y, opcional, el consumo registrado).
 export default function VistaTarifas({ tarifas, servicios, acciones }) {
@@ -22,7 +23,7 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
     const limpio = {};
     Object.entries(edit).forEach(([k, v]) => { if (v !== "" && v !== undefined && !isNaN(Number(v))) limpio[k] = Number(v); });
     const r = await acciones.guardarTarifa(key, limpio);
-    if (r) { setMsg(`✅ Tarifas guardadas para ${mes} ${anio}`); setTimeout(() => setMsg(""), 3000); }
+    if (r) { setMsg(`Tarifas guardadas para ${mes} ${anio}`); setTimeout(() => setMsg(""), 3000); }
   };
 
   const cambiarPeriodo = (m, a) => { setMes(m); setAnio(Number(a)); };
@@ -33,7 +34,7 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
   };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack u-gap-20">
       <PageHeader title="Tarifas" sub="Ingrese el total de cada factura del mes. La liquidación lo reparte entre los inquilinos." />
 
       <div className="card">
@@ -41,16 +42,16 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
           <div className="field">
             <div className="row-between">
               <span className="label">Período</span>
-              <span className={`badge ${guardado ? "badge-ok" : "badge-warn"}`}>{guardado ? "✅ Configurado" : "⚠️ Sin configurar"}</span>
+              <span className={`badge ${guardado ? "badge-ok" : "badge-warn"}`}>{guardado ? <><IcoOk size={14} />Configurado</> : <><IcoAlerta size={14} />Sin configurar</>}</span>
             </div>
             <PeriodoSelector mes={mes} anio={anio} onChange={cambiarPeriodo} periodos={Object.keys(tarifas)} etiquetaPeriodos="Cargados:" />
           </div>
 
           <div className="stack-sm">
             {servicios.map(s => (
-              <div key={s.id} className="card" style={{ boxShadow: "none", background: "var(--bg-muted)", padding: 14 }}>
-                <div className="strong" style={{ marginBottom: 10 }}>{s.icon} {s.label}</div>
-                <div className="form-grid-2" style={!s.unit ? { gridTemplateColumns: "1fr" } : undefined}>
+              <div key={s.id} className="card u-sh-none u-bg-bg-muted u-p-14">
+                <div className="strong u-mb-10">{s.icon} {s.label}</div>
+                <div className={`form-grid-2 ${s.unit ? "" : "form-grid-1"}`}>
                   <Field as="div" label="Total factura">
                     <div className="input-group">
                       <span className="addon">Bs.-</span>
@@ -74,13 +75,13 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
         </div>
         <div className="card-footer stack-sm">
           {msg && <Mensaje>{msg}</Mensaje>}
-          <button className="btn btn-primary btn-lg btn-block" onClick={guardar}>💾 Guardar tarifas para {mes} {anio}</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={guardar}><IcoGuardar />Guardar tarifas para {mes} {anio}</button>
         </div>
       </div>
 
       <div>
         <h2 className="section-title">Historial de tarifas</h2>
-        {Object.keys(tarifas).length === 0 ? <Vacio icon="💰">No hay tarifas configuradas aún</Vacio> : (
+        {Object.keys(tarifas).length === 0 ? <Vacio icon={<IcoTarifas size={28} />}>No hay tarifas configuradas aún</Vacio> : (
           <div className="table-wrap table-stack">
             <table className="table">
               <thead>
@@ -98,12 +99,12 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
                       <td key={s.id} className="r num" data-label={`${s.icon} ${s.label}`}>
                         <span>
                           {v[s.id] ? `Bs.- ${fmtNum(v[s.id])}` : "—"}
-                          {v[s.id + "_consumo"] ? <span className="xsmall muted" style={{ display: "block" }}>{fmtNum(v[s.id + "_consumo"])} {s.unit}</span> : null}
+                          {v[s.id + "_consumo"] ? <span className="xsmall muted u-d-block">{fmtNum(v[s.id + "_consumo"])} {s.unit}</span> : null}
                         </span>
                       </td>
                     ))}
                     <td className="c" data-label="">
-                      <button className="btn btn-secondary btn-sm" onClick={() => cargarPeriodo(k)}>✏️ Editar</button>
+                      <button className="btn btn-secondary btn-sm" onClick={() => cargarPeriodo(k)}><IcoEditar />Editar</button>
                     </td>
                   </tr>
                 ))}

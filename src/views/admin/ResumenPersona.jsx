@@ -4,6 +4,7 @@ import { fmtMoney } from "../../lib/format.js";
 import { BotonWhatsApp, PageHeader, Vacio } from "../../ui.jsx";
 import { compartirWhatsApp, textoEstadoCuenta, textoResumenPersonas } from "../../lib/whatsapp.js";
 import { imprimirResumenPersonas } from "../../print/reportes.js";
+import { IcoChevron, IcoFiesta, IcoImprimir, IcoOk, IcoRecibo } from "../../iconos.jsx";
 
 const claseSaldo = n => (n > 0 ? "text-danger" : "text-ok");
 const round1 = n => Math.round(n * 10) / 10;
@@ -43,10 +44,10 @@ export default function ResumenPersona({ cfg, datos, notificar }) {
   };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack u-gap-20">
       <PageHeader title="Resumen por persona" sub="Estado de cuenta de cada inquilino según las liquidaciones.">
         {visibles.length > 0 && <BotonWhatsApp onCompartir={compartirResumen} notificar={notificar} title="Compartir el resumen por WhatsApp">Compartir</BotonWhatsApp>}
-        <button className="btn btn-secondary" onClick={imprimir} disabled={!visibles.length}>🖨️ Imprimir</button>
+        <button className="btn btn-secondary" onClick={imprimir} disabled={!visibles.length}><IcoImprimir />Imprimir</button>
       </PageHeader>
 
       {filas.length > 0 && (
@@ -58,13 +59,13 @@ export default function ResumenPersona({ cfg, datos, notificar }) {
       )}
 
       {filas.length > 0 && (
-        <label className="check" style={{ minHeight: 0 }}>
+        <label className="check u-minh-0">
           <input type="checkbox" checked={soloDeuda} onChange={e => setSoloDeuda(e.target.checked)} /> Mostrar solo deudas (meses con saldo pendiente)
         </label>
       )}
 
-      {filas.length === 0 ? <Vacio icon="🧾">{personas.length === 0 ? "No hay personas registradas" : "No hay liquidaciones con montos para mostrar"}</Vacio>
-        : visibles.length === 0 ? <Vacio icon="🎉">Nadie tiene saldo pendiente</Vacio>
+      {filas.length === 0 ? <Vacio icon={<IcoRecibo size={28} />}>{personas.length === 0 ? "No hay personas registradas" : "No hay liquidaciones con montos para mostrar"}</Vacio>
+        : visibles.length === 0 ? <Vacio icon={<IcoFiesta size={28} />}>Nadie tiene saldo pendiente</Vacio>
         : (
           <div className="list">
             {visibles.map(data => {
@@ -77,15 +78,15 @@ export default function ResumenPersona({ cfg, datos, notificar }) {
                       <div className="item-title">{data.nombre}</div>
                       <div className="item-meta">{data.inmueble ? `${data.inmueble} · ` : ""}{data.periodos.length} {soloDeuda ? "mes(es) adeudado(s)" : "período(s)"}</div>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                      <div className={`strong num ${claseSaldo(data.saldoTotal)}`}>{data.saldoTotal > 0 ? `Bs.- ${fmtMoney(data.saldoTotal)}` : "Al día ✅"}</div>
+                    <div className="u-t-right">
+                      <div className={`strong num ${claseSaldo(data.saldoTotal)}`}>{data.saldoTotal > 0 ? `Bs.- ${fmtMoney(data.saldoTotal)}` : <span className="con-icono">Al día <IcoOk size={16} /></span>}</div>
                       <div className="xsmall muted num">Pagó Bs.- {fmtMoney(data.totalPagado)}</div>
                     </div>
-                    <span className="chevron" aria-hidden="true">▼</span>
+                    <IcoChevron className="chevron" />
                   </button>
                   {exp && (
-                    <div style={{ padding: "0 14px 14px" }}>
-                      <div className="row" style={{ marginBottom: 10 }}>
+                    <div className="u-p-0-14-14">
+                      <div className="row u-mb-10">
                         <BotonWhatsApp className="btn-sm" onCompartir={() => enviarEstado(data)} notificar={notificar}>Enviar estado de cuenta</BotonWhatsApp>
                       </div>
                       <div className="table-wrap table-stack">
@@ -108,7 +109,7 @@ export default function ResumenPersona({ cfg, datos, notificar }) {
                                 ))}
                                 <td className="r num strong" data-label="Debe">Bs.- {fmtMoney(per.debe)}</td>
                                 <td className="r num text-ok" data-label="Pagó">{per.pagado > 0 ? `Bs.- ${fmtMoney(per.pagado)}` : "—"}</td>
-                                <td className={`r num strong ${claseSaldo(per.saldo)}`} data-label="Saldo">{per.saldo > 0 ? `Bs.- ${fmtMoney(per.saldo)}` : "✅"}</td>
+                                <td className={`r num strong ${claseSaldo(per.saldo)}`} data-label="Saldo">{per.saldo > 0 ? `Bs.- ${fmtMoney(per.saldo)}` : <IcoOk size={16} aria-label="Al día" />}</td>
                               </tr>
                             ))}
                           </tbody>

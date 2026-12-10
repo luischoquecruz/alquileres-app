@@ -8,8 +8,9 @@ export const desdeHaceMeses = (n, hoy = new Date()) => {
 
 export const filtrosIniciales = () => ({ desde: desdeHaceMeses(2), hasta: today(), inquilino: "", metodo: "", estado: "" });
 
+// Estado "" = todos menos los anulados; "Anulado" = solo los anulados.
 export const aplicarFiltros = (pagos, f) => pagos.filter(s =>
   (!f.desde || String(s.fecha) >= f.desde) && (!f.hasta || String(s.fecha) <= f.hasta)
   && (!f.inquilino || String(s.inquilino || "").toLowerCase().includes(f.inquilino.toLowerCase()))
   && (!f.metodo || s.metodo === f.metodo)
-  && (!f.estado || s.estado === f.estado));
+  && (f.estado ? s.estado === f.estado : s.estado !== "Anulado"));

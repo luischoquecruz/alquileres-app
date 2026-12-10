@@ -5,6 +5,7 @@ import { BotonWhatsApp, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../.
 import { compartirWhatsApp, textoCobroLiquidacion, textoResumenLiquidacion } from "../../lib/whatsapp.js";
 import { labelReparto } from "../../hooks/useMontos.js";
 import { imprimirLiquidacion, datosInformeLiquidacion } from "../../print/reportes.js";
+import { IcoAlerta, IcoCasa, IcoChevron, IcoDocumento, IcoEditar, IcoEspera, IcoGuardar, IcoImprimir, IcoMarcado, IcoOk, IcoPersonas, IcoReiniciar, IcoSinMarcar } from "../../iconos.jsx";
 
 const REPARTOS = [
   { value: SEReparto.UNIDAD, label: "1 solo pago (por unidad)" },
@@ -61,7 +62,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
   const tarifasPeriodo = useMemo(() => tarifas[key] || {}, [tarifas, key]);
   const [edit, setEdit] = useState(() => borradorDePeriodo(liqActual, activas));
   const [origen, setOrigen] = useState({ key, liqActual });
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState(null); // { tipo: "ok" | "warn", texto }
   const [expandKey, setExpandKey] = useState(null);
 
   // Recarga el borrador al cambiar de período o al llegar datos nuevos; también cuando las personas
@@ -132,19 +133,19 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
   const guardar = async () => {
     const conTarifa = servicios.filter(s => Number(tarifasPeriodo[s.id]) > 0);
     if (conTarifa.length === 0) {
-      setMsg(`⚠️ Primero cargue las tarifas de ${mes} ${anio} en la sección Tarifas`);
-      setTimeout(() => setMsg(""), 5000);
+      setMsg({ tipo: "warn", texto: `Primero cargue las tarifas de ${mes} ${anio} en la sección Tarifas` });
+      setTimeout(() => setMsg(null), 5000);
       return;
     }
     if (participantes.length === 0) {
-      setMsg("⚠️ Agregue al menos un inquilino al período");
-      setTimeout(() => setMsg(""), 5000);
+      setMsg({ tipo: "warn", texto: "Agregue al menos un inquilino al período" });
+      setTimeout(() => setMsg(null), 5000);
       return;
     }
     const sinTarifa = servicios.filter(s => !(Number(tarifasPeriodo[s.id]) > 0));
     if (sinTarifa.length && !confirm(`Sin tarifa (no se cobrarán): ${sinTarifa.map(s => s.label).join(", ")}.\n¿Guardar la liquidación igualmente?`)) return;
     const r = await acciones.guardarLiquidacion(key, borrador);
-    if (r) { setMsg(`✅ Liquidación guardada para ${mes} ${anio}`); setTimeout(() => setMsg(""), 3000); }
+    if (r) { setMsg({ tipo: "ok", texto: `Liquidación guardada para ${mes} ${anio}` }); setTimeout(() => setMsg(null), 3000); }
   };
 
   const contexto = (clave, liq) => ({ cfg, clave, liq, servicios, personas, pagos });
@@ -172,7 +173,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
   };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack u-gap-20">
       <PageHeader title="Liquidaciones" sub="Reparte las facturas del mes entre los inquilinos según las tarifas registradas." />
 
       <div className="card">
@@ -180,7 +181,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
           <div className="field">
             <div className="row-between">
               <span className="label">Período</span>
-              <span className={`badge ${liqActual ? "badge-ok" : "badge-warn"}`}>{liqActual ? "✅ Configurado" : "⚠️ Sin configurar"}</span>
+              <span className={`badge ${liqActual ? "badge-ok" : "badge-warn"}`}>{liqActual ? <><IcoOk size={14} />Configurado</> : <><IcoAlerta size={14} />Sin configurar</>}</span>
             </div>
             <PeriodoSelector mes={mes} anio={anio} onChange={cambiarPeriodo} periodos={Object.keys(liquidaciones)} etiquetaPeriodos="Liquidados:" />
           </div>
@@ -196,8 +197,8 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
               const porUnidad = liq.reparto === SEReparto.UNIDAD;
               const u = unidadFactor(liq.reparto);
               return (
-                <div key={s.id} className="card" style={{ boxShadow: "none", background: "var(--bg-muted)", padding: 14 }}>
-                  <div className="row-between" style={{ alignItems: "flex-start" }}>
+                <div key={s.id} className="card u-sh-none u-bg-bg-muted u-p-14">
+                  <div className="row-between u-ai-start">
                     <div>
                       <div className="strong">{s.icon} {s.label}</div>
                       <div className="xsmall muted">
@@ -206,13 +207,13 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                       </div>
                     </div>
                     {liq.totalFactura > 0 && tf > 0 && (
-                      <div style={{ textAlign: "right" }}>
+                      <div className="u-t-right">
                         <div className="strong num text-accent">Bs.- {fmtPrecio(precio)}/{u}</div>
                         <div className="xsmall muted num">× {fmtNum(tf)} {u}</div>
                       </div>
                     )}
                   </div>
-                  <select className="select" style={{ marginTop: 10 }} value={liq.reparto} onChange={e => setReparto(s.id, e.target.value)} aria-label={`Reparto ${s.label}`}>
+                  <select className="select u-mt-10" value={liq.reparto} onChange={e => setReparto(s.id, e.target.value)} aria-label={`Reparto ${s.label}`}>
                     {REPARTOS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
                 </div>
@@ -222,24 +223,24 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
 
           {(participantes.length > 0 || noParticipan.length > 0) && (
             <div className="stack-sm">
-              <div className="row-between" style={{ alignItems: "flex-start" }}>
+              <div className="row-between u-ai-start">
                 <div>
-                  <div className="label">👥 Inquilinos de {mes} {anio}</div>
+                  <div className="label con-icono"><IcoPersonas size={16} />Inquilinos de {mes} {anio}</div>
                   <div className="hint">Habitaciones y personas <b>de este período</b> (no cambian los datos de Personas ni otros meses). Un inquilino <b>sin ninguna marca</b> participa de todos los servicios.</div>
                 </div>
                 {factoresCambiados && activas.length > 0 && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={usarDatosActuales} title="Reemplaza habitaciones, personas y participantes de este período por los datos actuales de Personas">
-                    ↺ Usar datos actuales
+                    <IcoReiniciar />Usar datos actuales
                   </button>
                 )}
               </div>
-              <div className="card" style={{ boxShadow: "none" }}>
-                <div className="assign-row" style={{ background: "var(--bg-muted)", borderRadius: "var(--radius) var(--radius) 0 0" }}>
+              <div className="card u-sh-none">
+                <div className="assign-row u-bg-bg-muted u-br-radius-radius-0-0">
                   <span className="grow xsmall strong secondary">Marcar a todos</span>
-                  <div className="row" style={{ justifyContent: "flex-end" }}>
+                  <div className="row u-jc-end">
                     {servicios.map(s => (
                       <button key={s.id} type="button" className="toggle-pill" onClick={() => toggleAllServicio(s.id)} aria-pressed={todosTienen(s.id)}>
-                        {todosTienen(s.id) ? "☑" : "☐"} {s.icon} <span className="only-desktop">{s.label}</span>
+                        {todosTienen(s.id) ? <IcoMarcado size={16} /> : <IcoSinMarcar size={16} />} {s.icon} <span className="only-desktop">{s.label}</span>
                       </button>
                     ))}
                   </div>
@@ -249,26 +250,26 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                   const asignados = inquilinosEdit[pid]?.servicios || [];
                   const f = edit.factores[pid] || {};
                   return (
-                    <div key={pid} className="assign-row" style={{ flexWrap: "wrap" }}>
-                      <div className="grow" style={{ minWidth: 180 }}>
+                    <div key={pid} className="assign-row u-fx-wrap">
+                      <div className="grow u-minw-180">
                         <div className="strong">
                           {p.nombre}
-                          {p.activo === false && <span className="xsmall muted" style={{ fontWeight: 400 }}> · inactivo</span>}
-                          {asignados.length === 0 && <span className="xsmall muted" style={{ fontWeight: 400, marginLeft: 6 }}>(todos)</span>}
+                          {p.activo === false && <span className="xsmall muted u-fw-400"> · inactivo</span>}
+                          {asignados.length === 0 && <span className="xsmall muted u-fw-400 u-ml-6">(todos)</span>}
                         </div>
-                        <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-                          <label className="xsmall muted row" style={{ gap: 4 }}>🏠
-                            <input className="input input-num" style={{ width: 64, padding: "4px 8px", minHeight: 32 }} type="number" inputMode="numeric" min="1" step="1"
+                        <div className="row u-gap-6 u-mt-4 u-fx-wrap">
+                          <label className="xsmall muted row u-gap-4"><IcoCasa size={14} />
+                            <input className="input input-num u-w-64 u-p-4-8 u-minh-32" type="number" inputMode="numeric" min="1" step="1"
                               aria-label={`Habitaciones de ${p.nombre} en ${mes} ${anio}`} value={f.habitaciones ?? ""} onChange={e => setFactor(pid, "habitaciones", e.target.value)} /> hab
                           </label>
-                          <label className="xsmall muted row" style={{ gap: 4 }}>👥
-                            <input className="input input-num" style={{ width: 64, padding: "4px 8px", minHeight: 32 }} type="number" inputMode="numeric" min="1" step="1"
+                          <label className="xsmall muted row u-gap-4"><IcoPersonas size={14} />
+                            <input className="input input-num u-w-64 u-p-4-8 u-minh-32" type="number" inputMode="numeric" min="1" step="1"
                               aria-label={`Personas de ${p.nombre} en ${mes} ${anio}`} value={f.personas ?? ""} onChange={e => setFactor(pid, "personas", e.target.value)} /> pers
                           </label>
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => quitarParticipante(pid)} aria-label={`Quitar a ${p.nombre} de ${mes} ${anio}`}>Quitar</button>
                         </div>
                       </div>
-                      <div className="row" style={{ justifyContent: "flex-end" }}>
+                      <div className="row u-jc-end">
                         {servicios.map(s => (
                           <label key={s.id} className="toggle-pill">
                             <input type="checkbox" aria-label={`${s.label} para ${p.nombre}`} checked={asignados.includes(s.id)} onChange={() => toggleServicioInquilino(pid, s.id)} />
@@ -281,7 +282,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                 })}
               </div>
               {noParticipan.length > 0 && (
-                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                <div className="row u-gap-6 u-fx-wrap">
                   <span className="xsmall muted">No participan en {mes} {anio}:</span>
                   {noParticipan.map(p => (
                     <button key={p.id} type="button" className="btn btn-secondary btn-sm" onClick={() => agregarParticipante(p)}>+ {p.nombre}</button>
@@ -292,14 +293,14 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
           )}
         </div>
         <div className="card-footer stack-sm">
-          {msg && <Mensaje tipo={msg.startsWith("⚠️") ? "warn" : "ok"}>{msg}</Mensaje>}
-          <button className="btn btn-primary btn-lg btn-block" onClick={guardar}>💾 Guardar liquidación para {mes} {anio}</button>
+          {msg && <Mensaje tipo={msg.tipo}>{msg.texto}</Mensaje>}
+          <button className="btn btn-primary btn-lg btn-block" onClick={guardar}><IcoGuardar />Guardar liquidación para {mes} {anio}</button>
         </div>
       </div>
 
       <div>
         <h2 className="section-title">Historial de liquidaciones</h2>
-        {Object.keys(liquidaciones).length === 0 ? <Vacio icon="📄">No hay liquidaciones configuradas aún</Vacio> : (
+        {Object.keys(liquidaciones).length === 0 ? <Vacio icon={<IcoDocumento size={28} />}>No hay liquidaciones configuradas aún</Vacio> : (
           <div className="list">
             {Object.entries(liquidaciones).sort((a, b) => b[0].localeCompare(a[0])).map(([k, v]) => (
               <TarjetaLiquidacion key={k} cfg={cfg} clave={k} liq={v} servicios={servicios} personas={personas} pagos={pagos} actual={k === key} notificar={notificar}
@@ -332,34 +333,34 @@ function TarjetaLiquidacion({ cfg, clave, liq, servicios, personas, pagos, actua
   };
 
   return (
-    <div className="card" style={actual ? { borderColor: "var(--accent)" } : undefined}>
+    <div className={`card ${actual ? "card-actual" : ""}`}>
       <button type="button" className="collapse-trigger" onClick={onToggle} aria-expanded={expandido}>
         <div className="grow">
           <div className="row">
             <span className="item-title">{label}</span>
             {totalPendientes === 0 && totalPagados > 0
-              ? <span className="badge badge-ok">✅ Todo pagado</span>
+              ? <span className="badge badge-ok"><IcoOk size={14} />Todo pagado</span>
               : <span className="badge badge-warn">{totalPendientes} pendiente(s)</span>}
           </div>
-          <div className="xsmall muted" style={{ marginTop: 4 }}>
-            {servicios.map(s => { const st = totalServicio(s); return st > 0 ? <span key={s.id} className="nowrap" style={{ marginRight: 10, display: "inline-block" }}>{s.icon} Bs.- {fmtMoney(st)}</span> : null; })}
+          <div className="xsmall muted u-mt-4">
+            {servicios.map(s => { const st = totalServicio(s); return st > 0 ? <span key={s.id} className="nowrap u-mr-10 u-d-inline-block">{s.icon} Bs.- {fmtMoney(st)}</span> : null; })}
           </div>
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="u-t-right">
           <div className="strong num">Bs.- {fmtMoney(total)}</div>
           <div className="xsmall muted">{totalPagados}/{conMonto.length} pagados</div>
         </div>
-        <span className="chevron" aria-hidden="true">▼</span>
+        <IcoChevron className="chevron" />
       </button>
-      <div className="row" style={{ padding: "0 18px 14px", gap: 6 }}>
-        <button className="btn btn-secondary btn-sm" onClick={onEditar}>✏️ Editar</button>
-        <button className="btn btn-secondary btn-sm" onClick={onImprimir}>🖨️ Imprimir</button>
-        <button className="btn btn-secondary btn-sm" onClick={onPdf}>📄 PDF</button>
+      <div className="row u-p-0-18-14 u-gap-6">
+        <button className="btn btn-secondary btn-sm" onClick={onEditar}><IcoEditar />Editar</button>
+        <button className="btn btn-secondary btn-sm" onClick={onImprimir}><IcoImprimir />Imprimir</button>
+        <button className="btn btn-secondary btn-sm" onClick={onPdf}><IcoDocumento />PDF</button>
         <BotonWhatsApp className="btn-sm" onCompartir={onCompartir} notificar={notificar} title="Compartir el resumen por WhatsApp">Compartir</BotonWhatsApp>
       </div>
 
       {expandido && (
-        <div style={{ padding: "0 14px 14px" }}>
+        <div className="u-p-0-14-14">
           <div className="table-wrap table-stack">
             <table className="table">
               <thead>
@@ -379,15 +380,15 @@ function TarjetaLiquidacion({ cfg, clave, liq, servicios, personas, pagos, actua
                   return (
                     <tr key={p.id}>
                       <td className="cell-head">
-                        <div className="strong">{datos.nombre || "(persona eliminada)"}{p.activo === false && <span className="xsmall muted" style={{ fontWeight: 400 }}> · inactivo</span>}</div>
-                        <div className="xsmall muted">{datos.inmueble ? `${datos.inmueble} · ` : ""}🏠 {f?.habitaciones || p.habitaciones || 1} hab · 👥 {f?.personas || p.personas || 1} pers</div>
+                        <div className="strong">{datos.nombre || "(persona eliminada)"}{p.activo === false && <span className="xsmall muted u-fw-400"> · inactivo</span>}</div>
+                        <div className="xsmall muted">{datos.inmueble ? `${datos.inmueble} · ` : ""}<IcoCasa size={12} /> {f?.habitaciones || p.habitaciones || 1} hab · <IcoPersonas size={12} /> {f?.personas || p.personas || 1} pers</div>
                       </td>
                       {servicios.map(s => (
                         <td key={s.id} className="r num" data-label={`${s.icon} ${s.label}`}>{datos.detalles[s.id] > 0 ? `Bs.- ${fmtMoney(datos.detalles[s.id])}` : "—"}</td>
                       ))}
                       <td className="r num strong text-accent" data-label="Total">Bs.- {fmtMoney(datos.total)}</td>
                       <td className="c" data-label="Estado">
-                        {pagado(p) ? <span className="badge badge-ok">✅ Pagado</span> : <span className="badge badge-warn">⏳ Pendiente</span>}
+                        {pagado(p) ? <span className="badge badge-ok"><IcoOk size={14} />Pagado</span> : <span className="badge badge-warn"><IcoEspera size={14} />Pendiente</span>}
                       </td>
                       <td className="c" data-label="Enviar cobro">
                         <BotonWhatsApp soloIcono className="btn-sm" onCompartir={() => enviarCobro(p)} notificar={notificar}
@@ -408,11 +409,11 @@ function TarjetaLiquidacion({ cfg, clave, liq, servicios, personas, pagos, actua
               </tfoot>
             </table>
           </div>
-          <div className="xsmall muted" style={{ marginTop: 8 }}>
+          <div className="xsmall muted u-mt-8">
             Reparto: {servicios.map(s => {
               const ft = totalFactorServicio(s, liq, gente);
               const r = serviciosDeLiq(liq)[s.id]?.reparto || s.reparto;
-              return <span key={s.id} style={{ marginRight: 10 }}>{s.icon} {labelReparto(r)}{ft ? ` (${fmtNum(ft)} ${unidadFactor(r)})` : ""}</span>;
+              return <span key={s.id} className="u-mr-10">{s.icon} {labelReparto(r)}{ft ? ` (${fmtNum(ft)} ${unidadFactor(r)})` : ""}</span>;
             })}
           </div>
         </div>

@@ -34,7 +34,7 @@ const elegirPersona = async (user, nombre) => {
 
 // Primer ingreso: admin / admin123 obliga a cambiar la contraseña antes de mostrar el panel.
 const primerIngreso = async user => {
-  await user.click(screen.getByRole("button", { name: "🔐 Iniciar sesión" }));
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
   await login(user, "admin", "admin123");
   expect(await screen.findByText(/contraseña por defecto/)).toBeTruthy();
   expect(screen.queryByText("Panel Administrador")).toBeNull(); // nada del panel hasta cambiarla
@@ -55,20 +55,20 @@ const prepararDatos = async user => {
     const [h, p] = screen.getAllByRole("spinbutton");
     await user.clear(h); await user.type(h, String(hab));
     await user.clear(p); await user.type(p, String(pers));
-    await user.click(screen.getByRole("button", { name: "➕ Agregar" }));
+    await user.click(screen.getByRole("button", { name: "Agregar" }));
   };
   await agregarPersona("Ana", 2, 1);
   await agregarPersona("Beto", 1, 3);
   expect(await screen.findByText("2 persona(s) registradas")).toBeTruthy();
 
-  await user.click(screen.getByRole("button", { name: /^💰 Tarifas$/ }));
+  await user.click(screen.getByRole("button", { name: /^Tarifas$/ }));
   await user.type(screen.getByLabelText("Monto Alquiler"), "500");
   await user.type(screen.getByLabelText("Monto Agua Potable"), "100");
   await user.type(screen.getByLabelText("Monto Electricidad"), "200");
   await user.click(screen.getByRole("button", { name: /Guardar tarifas/ }));
   expect(await screen.findByText(/Tarifas guardadas/)).toBeTruthy();
 
-  await user.click(screen.getByRole("button", { name: /^📄 Liquidaciones$/ }));
+  await user.click(screen.getByRole("button", { name: /^Liquidaciones$/ }));
   await user.click(screen.getByRole("button", { name: /Guardar liquidación/ }));
   expect(await screen.findByText(/Liquidación guardada/)).toBeTruthy();
 };
@@ -95,7 +95,7 @@ describe("App (modo local)", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("button", { name: "🔐 Iniciar sesión" }));
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await login(user, "admin", "mal");
     expect(await screen.findByText("Credenciales incorrectas")).toBeTruthy();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
@@ -132,7 +132,7 @@ describe("App (modo local)", () => {
     expect(await screen.findByText(/Deuda acumulada — Bs.- 641,7/)).toBeTruthy();
 
     // La sesión nueva usa la contraseña cambiada
-    await user.click(screen.getByRole("button", { name: "🔐 Iniciar sesión" }));
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     await login(user, "admin", "admin123");
     expect(await screen.findByText("Credenciales incorrectas")).toBeTruthy();
   });
@@ -145,14 +145,14 @@ describe("App (modo local)", () => {
 
     // Hoy Beto vive con 10 personas
     await user.click(screen.getByRole("button", { name: /Personas \(2\)/ }));
-    await user.click(screen.getAllByRole("button", { name: "Editar" })[1]);
+    await user.click(screen.getByRole("button", { name: "Editar a Beto" }));
     const [, pers] = screen.getAllByRole("spinbutton");
     await user.clear(pers); await user.type(pers, "10");
-    await user.click(screen.getByRole("button", { name: "💾 Guardar cambios" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByText(/1 hab · 10 pers/)).toBeTruthy();
 
     // El período guardado sigue mostrando 3, no el dato actual
-    await user.click(screen.getByRole("button", { name: /^📄 Liquidaciones$/ }));
+    await user.click(screen.getByRole("button", { name: /^Liquidaciones$/ }));
     const campoBeto = await screen.findByLabelText(/Personas de Beto en/);
     expect(campoBeto.value).toBe("3");
     expect(screen.getByRole("button", { name: /Usar datos actuales/ })).toBeTruthy();
@@ -193,11 +193,98 @@ describe("App (modo local)", () => {
     expect(screen.getByText("Ana")).toBeTruthy();
     expect(screen.getAllByText(/658,3/).length).toBeGreaterThan(0);
 
-    // Desmarcar anula el pago (con confirmación)
+    // Desmarcar anula el pago (con confirmación): ya no cuenta, pero queda en el historial como anulado
     await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
     await user.click(screen.getByRole("checkbox", { name: /Ana/ }));
     expect(await screen.findByText("0 de 2 pagados")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Historial \(0\)/ }));
+    expect(screen.getByText(/Sin pagos con estos filtros/)).toBeTruthy();
+    await user.selectOptions(screen.getByDisplayValue("Todos (sin anulados)"), "Anulado");
+    expect(screen.getByText("Ana")).toBeTruthy();
+    expect(screen.getByText(/motivo: Desmarcado en Cobro rápido/)).toBeTruthy();
+  });
+
+  it("cobro rápido: recordatorio por WhatsApp solo a quien tiene teléfono y debe", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await primerIngreso(user);
+    await prepararDatos(user);
+    // Beto con teléfono
+    await user.click(screen.getByRole("button", { name: /Personas \(2\)/ }));
+    await user.click(screen.getByRole("button", { name: "Editar a Beto" }));
+    await user.type(screen.getByLabelText(/Teléfono/), "71234567");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
+    expect(await screen.findByText("0 de 2 pagados")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /recordatorio por WhatsApp a Ana/ })).toBeNull();
+    const enlace = screen.getByRole("link", { name: /recordatorio por WhatsApp a Beto/ });
+    expect(enlace.getAttribute("href")).toMatch(/^https:\/\/wa\.me\/59171234567\?text=/);
+    expect(decodeURIComponent(enlace.getAttribute("href"))).toMatch(/641,7/);
+
+    // Pagado: ya no ofrece recordatorio
+    await user.click(screen.getByRole("checkbox", { name: /Beto/ }));
+    expect(await screen.findByText("1 de 2 pagados")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /recordatorio por WhatsApp a Beto/ })).toBeNull();
+  });
+
+  it("historial: anular con motivo, restaurar, registro de cambios y exportar CSV", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await primerIngreso(user);
+    await prepararDatos(user);
+    await user.click(screen.getByRole("button", { name: /Cobro rápido/ }));
+    await user.click(await screen.findByRole("checkbox", { name: /Ana/ }));
+    expect(await screen.findByText("1 de 2 pagados")).toBeTruthy();
+
+    // Exportar CSV de lo filtrado
+    let blob = null;
+    const crear = vi.fn(b => { blob = b; return "blob:csv"; });
+    Object.assign(URL, { createObjectURL: crear, revokeObjectURL: vi.fn() });
+    const clic = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await user.click(screen.getByRole("button", { name: /Historial \(1\)/ }));
+    await user.click(screen.getByRole("button", { name: /Exportar CSV/ }));
+    expect(crear).toHaveBeenCalledTimes(1);
+    const csv = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob); });
+    expect(csv.split("\r\n")[0]).toMatch(/^\uFEFF?Fecha;Inquilino;Período;Método;Estado/);
+    expect(csv).toMatch(/Ana;.*;658,3/);
+    clic.mockRestore();
+
+    // Anular con motivo
+    await user.click(screen.getByRole("button", { name: "Anular pago de Ana" }));
+    const dialogo = screen.getByRole("dialog");
+    await user.type(within(dialogo).getByLabelText(/Motivo/), "registrado por error");
+    await user.click(within(dialogo).getByRole("button", { name: "Anular pago" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText(/Sin pagos con estos filtros/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Historial \(0\)/ })).toBeTruthy();
+
+    // Se ve con el filtro "Anulado", con quién y por qué; y se restaura
+    await user.selectOptions(screen.getByDisplayValue("Todos (sin anulados)"), "Anulado");
+    expect(screen.getByText(/Anulado por .* — motivo: registrado por error/)).toBeTruthy();
+    expect(screen.getByText(/Total anulado/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Restaurar pago de Ana" }));
+    expect(await screen.findByText(/Sin pagos con estos filtros/)).toBeTruthy();
+    await user.selectOptions(screen.getByDisplayValue("Anulado"), "");
+    expect(screen.getByText("Ana")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Historial \(1\)/ })).toBeTruthy();
+
+    // El resumen financiero no cuenta anulados (aquí ya restaurado: 658,3)
+    await user.click(screen.getByRole("button", { name: /Resumen Financiero/ }));
+    expect(screen.getAllByText(/658,3/).length).toBeGreaterThan(0);
+
+    // Registro de cambios
+    await user.click(screen.getByRole("button", { name: /Registro de cambios/ }));
+    // Se busca dentro de la lista del registro: los avisos flotantes también dicen "Pago restaurado".
+    const registro = () => within(screen.getByRole("list", { name: "Registro de cambios" }));
+    expect(await screen.findByRole("list", { name: "Registro de cambios" })).toBeTruthy();
+    expect(registro().getByText("Pago restaurado")).toBeTruthy();
+    expect(registro().getByText("Pago anulado")).toBeTruthy();
+    expect(registro().getAllByText("Pago registrado").length).toBeGreaterThan(0);
+    expect(registro().getByText(/Motivo: registrado por error/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Buscar en el registro"), "restaurado");
+    expect(registro().getByText("Pago restaurado")).toBeTruthy();
+    expect(registro().queryByText("Pago anulado")).toBeNull();
   });
 
   it("pago parcial y pago complementario del mismo período", async () => {
@@ -250,7 +337,7 @@ describe("App (modo local)", () => {
     await primerIngreso(user);
     await user.click(screen.getByRole("button", { name: "Salir" }));
 
-    await user.click(await screen.findByRole("button", { name: "🔐 Iniciar sesión" }));
+    await user.click(await screen.findByRole("button", { name: "Iniciar sesión" }));
     let dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "¿Olvidó su contraseña?" }));
     dialog = screen.getByRole("dialog");

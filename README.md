@@ -52,6 +52,22 @@ Un período puede pagarse en varias partes. "Monto a pagar" propone el saldo pen
 
 *Cobro rápido* lista a los inquilinos del período elegido con su monto. Marcar la casilla registra un pago por el saldo pendiente (con el método y la fecha elegidos arriba); desmarcarla anula los pagos de ese período, previa confirmación. Para pagos parciales u otros montos se usa *Registrar Pago*.
 
+## Pagos anulados y registro de cambios
+
+Los pagos ya no se borran: *Anular* (en Historial o desmarcando en Cobro rápido) los marca como "Anulado" con quién, cuándo y el motivo, y *Restaurar* los recupera. Los anulados no cuentan en deudas ni reportes y solo se ven con el filtro "Anulado". La hoja `Registro` (sección *Registro de cambios*) guarda cada cambio hecho por un administrador, sin contraseñas ni PINs.
+
+## Otras funciones
+
+- **Exportar CSV** desde Historial y Resumen Financiero (se abre en Excel).
+- **Recordatorio por WhatsApp** en Cobro rápido para cada inquilino con saldo pendiente y teléfono registrado.
+- **Instalable en el celular** (PWA): desde el navegador, "Agregar a pantalla de inicio" / "Instalar app".
+- **Sesiones**: al cambiar o recuperar una contraseña se cierran las demás sesiones de ese usuario.
+- **Vista pública más rápida**: el servidor guarda la información pública en caché 5 minutos (un cambio hecho a mano en la hoja puede tardar ese tiempo en verse; los cambios desde la app se ven al instante).
+
+## Integración continua
+
+`.github/workflows/ci.yml` ejecuta lint, pruebas y compilación en cada push y pull request a `master`. El resultado aparece junto a cada commit en GitHub.
+
 ## Liquidaciones por período
 
 Cada liquidación guarda sus propias habitaciones y personas por inquilino. Al elegir un período, el editor muestra esos valores (no los actuales de *Personas*) y permite corregirlos solo para ese mes, agregar o quitar inquilinos del período, o reemplazarlos con "Usar datos actuales".

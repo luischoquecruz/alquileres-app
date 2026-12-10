@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
 import { getLiq, personasDeLiquidacion, saldoPeriodo, repartirPago, pagosDePersonaPeriodo, ultimoPeriodoLiquidado } from "../../lib/calculos.js";
 import { fmtMoney, mesActual, anioActual, today, round1 } from "../../lib/format.js";
-import { Field, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
+import { Field, IconoWhatsApp, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
+import { enlaceWhatsApp, textoRecordatorioDeuda } from "../../lib/whatsapp.js";
+import { IcoDocumento } from "../../iconos.jsx";
 
 const periodoInicial = liquidaciones => {
   const mes = mesActual(), anio = anioActual();
@@ -10,7 +12,8 @@ const periodoInicial = liquidaciones => {
 };
 
 // Cobro rápido: marcar como pagado el saldo de cada inquilino en el período elegido, sin escribir montos.
-// Marcar registra un pago por el saldo pendiente; desmarcar anula (elimina) los pagos de ese período.
+// Marcar registra un pago por el saldo pendiente; desmarcar anula los pagos de ese período
+// (quedan en el historial como anulados y se pueden restaurar).
 export default function CobroRapido({ cfg, datos, acciones, notificar }) {
   const { personas, servicios, liquidaciones, pagos } = datos;
   const [periodo, setPeriodo] = useState(() => periodoInicial(liquidaciones));
@@ -50,8 +53,8 @@ export default function CobroRapido({ cfg, datos, acciones, notificar }) {
     const delPeriodo = pagosDePersonaPeriodo(pagos, persona, mes, anio);
     if (!delPeriodo.length) return;
     const suma = round1(delPeriodo.reduce((s, p) => s + (Number(p.total) || 0), 0));
-    if (!confirm(`¿Anular ${delPeriodo.length} pago(s) de ${persona.nombre} en ${mes} ${anio} por Bs.- ${fmtMoney(suma)}?\nLos pagos se eliminan del historial.`)) return;
-    for (const p of delPeriodo) await acciones.eliminarPago(p.id);
+    if (!confirm(`¿Anular ${delPeriodo.length} pago(s) de ${persona.nombre} en ${mes} ${anio} por Bs.- ${fmtMoney(suma)}?\nQuedarán como anulados en el Historial y se pueden restaurar.`)) return;
+    for (const p of delPeriodo) await acciones.anularPago(p.id, "Desmarcado en Cobro rápido");
   };
 
   const alternar = async fila => {
@@ -65,7 +68,7 @@ export default function CobroRapido({ cfg, datos, acciones, notificar }) {
   };
 
   return (
-    <div className="stack" style={{ gap: 20, maxWidth: 760, margin: "0 auto" }}>
+    <div className="stack u-gap-20 u-mw-760 u-m-0-auto">
       <PageHeader title="Cobro rápido" sub="Marque quién pagó en el período. Se registra el saldo pendiente de cada inquilino, sin escribir montos." />
 
       <div className="card card-body stack">
@@ -86,16 +89,16 @@ export default function CobroRapido({ cfg, datos, acciones, notificar }) {
       </div>
 
       {!liq ? (
-        <Mensaje tipo="warn">⚠️ No hay liquidación para {mes} {anio}. Créela en la sección Liquidaciones.</Mensaje>
+        <Mensaje tipo="warn">No hay liquidación para {mes} {anio}. Créela en la sección Liquidaciones.</Mensaje>
       ) : filas.length === 0 ? (
-        <Vacio icon="📄">Nadie tiene montos a cobrar en {mes} {anio}</Vacio>
+        <Vacio icon={<IcoDocumento size={28} />}>Nadie tiene montos a cobrar en {mes} {anio}</Vacio>
       ) : (
         <div className="card">
           <div className="card-header row-between">
             <span className="card-title">{pagados} de {filas.length} pagados</span>
             <span className="small num">
               <span className="text-ok strong">Cobrado Bs.- {fmtMoney(cobrado)}</span>
-              {pendiente > 0 && <span className="text-danger strong" style={{ marginLeft: 12 }}>Pendiente Bs.- {fmtMoney(pendiente)}</span>}
+              {pendiente > 0 && <span className="text-danger strong u-ml-12">Pendiente Bs.- {fmtMoney(pendiente)}</span>}
             </span>
           </div>
           <ul className="cobro-lista" aria-label={`Inquilinos de ${mes} ${anio}`}>
@@ -111,20 +114,25 @@ export default function CobroRapido({ cfg, datos, acciones, notificar }) {
                     onChange={() => alternar(fila)} aria-describedby={`${id}-det`} />
                   <label htmlFor={id} className="grow">
                     <span className="strong">{persona.nombre || "(persona eliminada)"}</span>
-                    <span id={`${id}-det`} className="xsmall muted" style={{ display: "block" }}>
+                    <span id={`${id}-det`} className="xsmall muted u-d-block">
                       {persona.inmueble ? `${persona.inmueble} · ` : ""}
                       {pagado ? "Pagado" : parcial ? `Pagó Bs.- ${fmtMoney(cuenta.pagado)} · falta Bs.- ${fmtMoney(cuenta.saldo)}` : "Pendiente"}
                       {ocupado === pid ? " · guardando…" : ""}
                     </span>
                   </label>
                   <span className={`num strong ${pagado ? "text-ok" : ""}`}>Bs.- {fmtMoney(pagado ? cuenta.debe : cuenta.saldo)}</span>
+                  {!pagado && persona.telefono && (
+                    <a className="btn btn-whatsapp btn-icon btn-sm" target="_blank" rel="noopener noreferrer"
+                      href={enlaceWhatsApp(textoRecordatorioDeuda({ cfg, nombre: persona.nombre, mes, anio, saldo: cuenta.saldo }), persona.telefono, cfg.codigoPais)}
+                      aria-label={`Enviar recordatorio por WhatsApp a ${persona.nombre}`} title="Recordatorio por WhatsApp"><IconoWhatsApp /></a>
+                  )}
                 </li>
               );
             })}
           </ul>
         </div>
       )}
-      <p className="xsmall muted" style={{ textAlign: "center" }}>
+      <p className="xsmall muted u-t-center">
         Para un pago parcial, otro monto o el detalle del cambio, use <b>Registrar Pago</b>.
       </p>
     </div>

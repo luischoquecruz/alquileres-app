@@ -1,0 +1,16 @@
+{
+  "name": "Cobro de Alquileres",
+  "short_name": "Alquileres",
+  "description": "Cobro de alquileres y servicios básicos",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#065f46",
+  "background_color": "#f0fdf4",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

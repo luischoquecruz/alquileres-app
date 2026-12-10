@@ -10,12 +10,12 @@ export default function DetalleMontos({ liqPeriodo, periodoLabel, calculo }) {
         <div className="strong">Detalle de montos</div>
         {liqPeriodo && <span className="badge badge-accent">Liquidación {periodoLabel}</span>}
       </div>
-      <div className="card" style={{ boxShadow: "none" }}>
+      <div className="card u-sh-none">
         {calculo.servicios.map(s => {
           const liq = srvLiq[s.id];
           if (!liq) {
             return (
-              <div key={s.id} className="list-item muted small" style={{ borderBottom: "1px solid var(--border-light)" }}>
+              <div key={s.id} className="list-item muted small u-bb-border-light">
                 {s.icon} {s.label} — sin datos de liquidación
               </div>
             );
@@ -24,16 +24,16 @@ export default function DetalleMontos({ liqPeriodo, periodoLabel, calculo }) {
           const d = calculo.detalles[s.id];
           const reparte = r !== SEReparto.UNIDAD;
           return (
-            <div key={s.id} style={{ padding: "12px 16px", borderBottom: "1px solid var(--border-light)" }}>
-              <div className="row-between" style={{ flexWrap: "nowrap" }}>
+            <div key={s.id} className="u-p-12-16 u-bb-border-light">
+              <div className="row-between u-fx-nowrap">
                 <div className="grow">
                   <div className="strong">{s.icon} {s.label}</div>
                   <span className="xsmall muted">{labelReparto(r)}</span>
                 </div>
-                <div className="strong num" style={{ fontSize: 16 }}>Bs.- {fmtMoney(d.monto)}</div>
+                <div className="strong num u-fs-16">Bs.- {fmtMoney(d.monto)}</div>
               </div>
               {reparte && d.totalFactor > 0 && (
-                <div className="xsmall muted" style={{ marginTop: 4 }}>
+                <div className="xsmall muted u-mt-4">
                   Factura Bs.- {fmtMoney(liq.totalFactura)} × {fmtNum(d.factor)}/{fmtNum(d.totalFactor)} {r === SEReparto.HABITACIONES ? "hab." : "pers."}
                   {" · "}Bs.- {fmtPrecio(d.precio)} por {r === SEReparto.HABITACIONES ? "hab." : "pers."}
                 </div>

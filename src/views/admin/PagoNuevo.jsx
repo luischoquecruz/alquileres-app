@@ -7,11 +7,12 @@ import BuscadorPersonas from "../../components/BuscadorPersonas.jsx";
 import DetalleMontos from "../../components/DetalleMontos.jsx";
 import { useMontos } from "../../hooks/useMontos.js";
 import { imprimirBoleta } from "../../print/reportes.js";
+import { IcoImprimir, IcoOk } from "../../iconos.jsx";
 
 const Paso = ({ n, titulo, children }) => (
   <section className="stack-sm">
-    <div className="row" style={{ gap: 10 }}>
-      <span className="badge badge-accent" style={{ width: 24, height: 24, padding: 0, justifyContent: "center" }}>{n}</span>
+    <div className="row u-gap-10">
+      <span className="badge badge-accent u-w-24 u-h-24 u-p-0 u-jc-center">{n}</span>
       <span className="strong">{titulo}</span>
     </div>
     {children}
@@ -65,7 +66,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
     const faltan = ["personaId", "metodo", "fecha", ...(cfg.requiereNotas ? ["notas"] : [])].filter(k => !form[k]);
     if (faltan.length) return setError("Complete todos los campos obligatorios (*).");
     if (!cuenta || cuenta.debe <= 0) return setError("Esta persona no tiene montos en la liquidación de este período.");
-    if (yaPagado) return setError(`✅ ${persona.nombre} ya está pagado para ${form.periodoMes} ${form.periodoAnio}.`);
+    if (yaPagado) return setError(`${persona.nombre} ya está pagado para ${form.periodoMes} ${form.periodoAnio}.`);
     if (!(aPagar > 0)) return setError("El monto a pagar debe ser mayor a cero.");
     if (aPagar > saldo) return setError(`El monto a pagar (Bs.- ${fmtMoney(aPagar)}) supera el saldo pendiente (Bs.- ${fmtMoney(saldo)}).`);
     if (!(recibido > 0)) return setError("Indique el monto recibido.");
@@ -99,26 +100,26 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
   const cambioOk = recibido >= aPagar;
 
   return (
-    <div style={{ maxWidth: 640, margin: "0 auto" }}>
+    <div className="u-mw-640 u-m-0-auto">
       <PageHeader title="Registrar pago" sub="Seleccione el inquilino y el período; el monto se calcula con la liquidación." />
 
       {guardado && (
-        <div role="status" className="card card-body" style={{ marginBottom: 16, textAlign: "center", background: "var(--bg-success)", borderColor: "var(--tag-pagado-text)" }}>
-          <div style={{ fontSize: 32 }} aria-hidden="true">✅</div>
-          <div className="strong text-ok" style={{ fontSize: 17 }}>{cfg.textos.mensajeExito}</div>
-          <div className="small text-ok" style={{ marginTop: 4, fontWeight: 600 }}>{guardado.inquilino} — Total: Bs.- {fmtMoney(guardado.total)}</div>
+        <div role="status" className="card card-body u-mb-16 u-t-center u-bg-bg-success u-bc-tag-pagado-text">
+          <div className="modal-icono modal-icono-ok"><IcoOk size={28} /></div>
+          <div className="strong text-ok u-fs-17">{cfg.textos.mensajeExito}</div>
+          <div className="small text-ok u-mt-4 u-fw-600">{guardado.inquilino} — Total: Bs.- {fmtMoney(guardado.total)}</div>
           {guardado.saldoRestante > 0 && (
-            <div className="small" style={{ marginTop: 4 }}>Pago parcial · queda un saldo de Bs.- {fmtMoney(guardado.saldoRestante)} para {guardado.periodoMes} {guardado.periodoAnio}</div>
+            <div className="small u-mt-4">Pago parcial · queda un saldo de Bs.- {fmtMoney(guardado.saldoRestante)} para {guardado.periodoMes} {guardado.periodoAnio}</div>
           )}
-          <div className="row" style={{ justifyContent: "center", marginTop: 14 }}>
-            <button className="btn btn-primary" onClick={() => boleta(guardado)}>🖨️ Imprimir boleta</button>
+          <div className="row u-jc-center u-mt-14">
+            <button className="btn btn-primary" onClick={() => boleta(guardado)}><IcoImprimir />Imprimir boleta</button>
             <BotonWhatsApp onCompartir={() => enviarRecibo(guardado)} notificar={notificar}>Enviar recibo</BotonWhatsApp>
             <button className="btn btn-ghost" onClick={() => setGuardado(null)}>Cerrar</button>
           </div>
         </div>
       )}
 
-      <div className="card card-body stack" style={{ gap: 22 }}>
+      <div className="card card-body stack u-gap-22">
         <Paso n={1} titulo="Inquilino y período">
           <Field as="div" label="Inquilino *">
             <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => { setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre })); setMontoPagar(null); }} />
@@ -128,7 +129,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
               onChange={(m, a) => { setForm(p => ({ ...p, periodoMes: m, periodoAnio: a })); setMontoPagar(null); }} />
           </Field>
           {!liqPeriodo && (
-            <Mensaje tipo="warn">⚠️ No hay liquidación configurada para {form.periodoMes} {form.periodoAnio}. Créela en la sección Liquidaciones.</Mensaje>
+            <Mensaje tipo="warn">No hay liquidación configurada para {form.periodoMes} {form.periodoAnio}. Créela en la sección Liquidaciones.</Mensaje>
           )}
         </Paso>
 
@@ -143,7 +144,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
                   <div className={`v ${saldo > 0 ? "text-danger" : "saldo-favor"}`}>{fmtMoney(Math.abs(saldo))}</div></div>
               </div>
             )}
-            {yaPagado && <Mensaje tipo="ok">✅ {persona.nombre} ya está pagado para {form.periodoMes} {form.periodoAnio}.</Mensaje>}
+            {yaPagado && <Mensaje tipo="ok">{persona.nombre} ya está pagado para {form.periodoMes} {form.periodoAnio}.</Mensaje>}
           </Paso>
         )}
 
@@ -169,7 +170,7 @@ export default function PagoNuevo({ cfg, datos, acciones, notificar }) {
                 <input className="input input-num" type="number" inputMode="decimal" step="0.1" min="0" value={form.montoRecibido} onChange={e => setF("montoRecibido", e.target.value)} placeholder="0" />
               </Field>
               <Field as="div" label="Cambio">
-                <div className="input input-static num" style={{ color: form.montoRecibido === "" ? "var(--text-muted)" : cambioOk ? "var(--tag-pagado-text)" : "var(--danger-text)", fontSize: 17 }}>
+                <div className={`input input-static num u-fs-17 ${form.montoRecibido === "" ? "muted" : cambioOk ? "text-ok" : "text-danger"}`}>
                   {form.montoRecibido === "" ? "—" : cambioOk ? `Bs.- ${fmtMoney(round1(recibido - aPagar))}` : `Faltan Bs.- ${fmtMoney(round1(aPagar - recibido))}`}
                 </div>
               </Field>

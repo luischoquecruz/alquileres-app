@@ -28,6 +28,7 @@ const reemplazar = (lista, obj) => {
   return i >= 0 ? lista.map((x, j) => (j === i ? obj : x)) : [...lista, obj];
 };
 const quitar = (lista, id) => lista.filter(x => String(x.id) !== String(id));
+const actualizarPago = (pagos, id, cambios) => pagos.map(p => (String(p.id) === String(id) ? { ...p, ...cambios } : p));
 
 // Tema: "sistema" (sigue al dispositivo), "claro" u "oscuro". Migra el valor antiguo (bool en KEYS.darkMode).
 const TEMAS = ["sistema", "claro", "oscuro"];
@@ -89,7 +90,8 @@ export function useDatos() {
       const nuevos = normalizar(j.data);
       setDatos(nuevos);
       setErrorCarga("");
-      if (!j.sesion && leerSesionGuardada()) setSesion(null);
+      // Sesión guardada que el servidor ya no reconoce (expiró, o se cambió la contraseña en otro lado)
+      if (!j.sesion && leerSesionGuardada()) { borrarSesion(); setSesion(null); }
       if (j.sesion) {
         // El servidor es la fuente de verdad de debeCambiarPassword (también al recargar la página)
         setSesion(j.sesion);
@@ -138,7 +140,17 @@ export function useDatos() {
       if (r) setDatos(d => ({ ...d, pagos: [...d.pagos, { ...pago.montos, ...pago, id: r.id ?? pago.id, creadoEn: r.creadoEn, estado: pago.estado || "Pagado" }] }));
       return r;
     },
-    eliminarPago: id => mutar("deletePago", { id }, d => ({ ...d, pagos: quitar(d.pagos, id) }), "Pago eliminado"),
+    // Los pagos no se borran: se anulan (quedan en el historial con quién, cuándo y por qué) y se pueden restaurar.
+    anularPago: async (id, motivo = "") => {
+      const r = await mutar("anularPago", { id, motivo }, null, "Pago anulado");
+      if (r) setDatos(d => ({ ...d, pagos: actualizarPago(d.pagos, id, r.pago || { estado: "Anulado" }) }));
+      return r;
+    },
+    restaurarPago: async id => {
+      const r = await mutar("restaurarPago", { id }, null, "Pago restaurado");
+      if (r) setDatos(d => ({ ...d, pagos: actualizarPago(d.pagos, id, r.pago || { estado: "Pagado", anuladoPor: "", anuladoEn: "", motivoAnulacion: "" }) }));
+      return r;
+    },
     guardarUsuario: usuario => {
       const { password: _p, ...visible } = usuario;
       return mutar("upsertUsuario", { usuario }, d => ({ ...d, usuarios: reemplazar(d.usuarios, visible) }), "Usuario guardado");
@@ -182,6 +194,16 @@ export function useDatos() {
     },
   }), [api]);
 
+  // Registro de cambios (solo admin). Devuelve el error para mostrarlo en la pantalla.
+  const cargarRegistro = useCallback(async (limite = 200) => {
+    try {
+      const j = await api.call("getRegistro", { limite });
+      return { ok: true, registro: j.registro || [] };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }, [api]);
+
   // Consulta pública de deuda de una persona (con PIN si config.consultaConPin).
   const consultarDeuda = useCallback(async (personaId, pin) => {
     try {
@@ -220,6 +242,6 @@ export function useDatos() {
 
   return {
     datos, cargando, errorCarga, cargar, sesion, login, logout, acciones, avisos, notificar, gasUrl, setGasUrl, esLocal: api.esLocal,
-    recuperacion, consultarDeuda, tema, setTema, oscuro,
+    recuperacion, consultarDeuda, cargarRegistro, tema, setTema, oscuro,
   };
 }

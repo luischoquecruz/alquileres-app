@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SEReparto } from "../../lib/calculos.js";
 import { labelReparto } from "../../hooks/useMontos.js";
 import { Field, PageHeader, Vacio } from "../../ui.jsx";
+import { IcoCerrar, IcoEditar, IcoGuardar, IcoMas, IcoPaquete } from "../../iconos.jsx";
 
 const formVacio = () => ({ label: "", icon: "📦", unit: "", tipo: "fijo", reparto: SEReparto.UNIDAD, requerido: false });
 
@@ -38,15 +39,15 @@ export default function VistaServicios({ servicios, acciones }) {
   };
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack u-gap-20">
       <PageHeader title="Servicios" sub={`${servicios.length} servicio(s) configurados`} />
 
       <form className="card" onSubmit={guardar}>
-        <div className="card-header card-title">{editando ? "✏️ Editar servicio" : "➕ Agregar servicio"}</div>
+        <div className="card-header card-title">{editando ? <><IcoEditar />Editar servicio</> : <><IcoMas />Agregar servicio</>}</div>
         <div className="card-body form-grid">
           <Field label="Nombre *"><input className="input" value={form.label} onChange={e => setF("label", e.target.value)} placeholder="Ej: Agua Potable" /></Field>
           <div className="form-grid-2">
-            <Field label="Icono"><input className="input" value={form.icon} onChange={e => setF("icon", e.target.value)} style={{ textAlign: "center", fontSize: 20 }} /></Field>
+            <Field label="Icono"><input className="input u-t-center u-fs-20" value={form.icon} onChange={e => setF("icon", e.target.value)} /></Field>
             <Field label="Unidad"><input className="input" value={form.unit} onChange={e => setF("unit", e.target.value)} placeholder="m³, kWh" /></Field>
           </div>
           <Field label="Tipo">
@@ -68,35 +69,35 @@ export default function VistaServicios({ servicios, acciones }) {
           </label>
         </div>
         <div className="card-footer row">
-          <button type="submit" className="btn btn-primary" disabled={!form.label.trim()}>{editando ? "💾 Guardar cambios" : "➕ Agregar"}</button>
+          <button type="submit" className="btn btn-primary" disabled={!form.label.trim()}>{editando ? <><IcoGuardar />Guardar cambios</> : <><IcoMas />Agregar</>}</button>
           {editando && <button type="button" className="btn btn-ghost" onClick={cancelar}>Cancelar</button>}
         </div>
       </form>
 
       <div className="stack-sm">
-        {servicios.length === 0 ? <Vacio icon="📦">No hay servicios configurados. Agregue el primero arriba.</Vacio> : (
+        {servicios.length === 0 ? <Vacio icon={<IcoPaquete size={28} />}>No hay servicios configurados. Agregue el primero arriba.</Vacio> : (
           <div className="list">
             {servicios.map(s => (
               <article key={s.id} className="card list-item">
-                <div className="avatar" style={{ fontSize: 22 }} aria-hidden="true">{s.icon}</div>
+                <div className="avatar u-fs-22" aria-hidden="true">{s.icon}</div>
                 <div className="grow">
                   <div className="item-title">{s.label}</div>
-                  <div className="badges" style={{ marginTop: 6 }}>
-                    <span className="badge">{s.tipo === "consumo" ? "📊 Consumo" : "💰 Fijo"}</span>
+                  <div className="badges u-mt-6">
+                    <span className="badge">{s.tipo === "consumo" ? "Consumo" : "Fijo"}</span>
                     <span className="badge badge-accent">{labelReparto(s.reparto)}</span>
                     {s.unit && <span className="badge">{s.unit}</span>}
                     {s.requerido && <span className="badge badge-info">Requerido</span>}
                   </div>
                 </div>
                 <div className="actions">
-                  <button className="btn btn-secondary btn-icon btn-sm" onClick={() => editar(s)} aria-label="Editar" title="Editar">✏️</button>
-                  <button className="btn btn-danger btn-icon btn-sm" onClick={() => eliminar(s)} aria-label="Eliminar" title="Eliminar">✕</button>
+                  <button className="btn btn-secondary btn-icon btn-sm" onClick={() => editar(s)} aria-label={`Editar ${s.label}`} title="Editar"><IcoEditar /></button>
+                  <button className="btn btn-danger btn-icon btn-sm" onClick={() => eliminar(s)} aria-label={`Eliminar ${s.label}`} title="Eliminar"><IcoCerrar /></button>
                 </div>
               </article>
             ))}
           </div>
         )}
-        <p className="xsmall muted" style={{ fontStyle: "italic" }}>
+        <p className="xsmall muted u-fst-italic">
           Los cambios en servicios afectan a nuevas liquidaciones. Las liquidaciones existentes conservan el reparto con que se guardaron.
         </p>
       </div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Modal, Field, Mensaje } from "../ui.jsx";
+import { IcoLlave } from "../iconos.jsx";
 
 // `obligatorio`: la contraseña es temporal o la de fábrica; el servidor no permite nada más
 // hasta cambiarla, así que no se puede cerrar (solo cerrar sesión).
@@ -27,7 +28,7 @@ export default function CambiarPassword({ obligatorio, onGuardar, onClose, onLog
     <Modal onClose={obligatorio ? undefined : onClose}>
       <form onSubmit={enviar} className="modal-body stack">
         <div>
-          <div style={{ fontSize: 34, textAlign: "center" }} aria-hidden="true">🔑</div>
+          <div className="modal-icono"><IcoLlave size={28} /></div>
           <h2 className="modal-title">Cambiar contraseña</h2>
         </div>
         {obligatorio && (

@@ -57,7 +57,7 @@ export default function App() {
     vista = (
       <VistaAdmin cfg={cfg} datos={datos} acciones={acciones} sesion={sesion} cargando={store.cargando} esLocal={store.esLocal}
         onRecargar={store.cargar} onLogout={store.logout} onConfig={() => setShowConfig(true)} onCambiarPassword={() => setCambiarVoluntario(true)}
-        tema={tema} setTema={setTema} notificar={store.notificar} />
+        tema={tema} setTema={setTema} notificar={store.notificar} cargarRegistro={store.cargarRegistro || acciones.cargarRegistro} />
     );
   } else if (sesion?.rol === "inquilino" && !debeCambiar) {
     vista = <VistaInquilino cfg={cfg} sesion={sesion} datos={datos} onLogout={store.logout} onCambiarPassword={cambiarPassword} />;

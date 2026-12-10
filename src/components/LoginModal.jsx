@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Modal, Field, Mensaje } from "../ui.jsx";
+import { IcoCandado, IcoCorreo, IcoLlave, IcoOcultar, IcoVer } from "../iconos.jsx";
 
 // Tres pantallas: "login", "solicitar" (pide el código) y "confirmar" (código + nueva contraseña).
 // Los mensajes de recuperación son genéricos: no revelan si un usuario existe.
@@ -64,9 +65,9 @@ export default function LoginModal({ onLogin, onClose, recuperacion, esLocal }) 
       {paso === "login" && (
         <form onSubmit={enviarLogin} className="modal-body stack">
           <div>
-            <div style={{ fontSize: 34, textAlign: "center" }} aria-hidden="true">🔐</div>
+            <div className="modal-icono"><IcoCandado size={28} /></div>
             <h2 className="modal-title">Iniciar sesión</h2>
-            <p className="small muted" style={{ textAlign: "center" }}>Ingrese con su usuario y contraseña</p>
+            <p className="small muted u-t-center">Ingrese con su usuario y contraseña</p>
           </div>
           <Mensaje tipo="ok">{info}</Mensaje>
           <Mensaje tipo="error">{error}</Mensaje>
@@ -76,11 +77,11 @@ export default function LoginModal({ onLogin, onClose, recuperacion, esLocal }) 
           <Field as="div" label="Contraseña">
             <div className="input-group">
               <input className="input" type={verPass ? "text" : "password"} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••" aria-label="Contraseña" />
-              <button type="button" className="addon" style={{ cursor: "pointer" }} onClick={() => setVerPass(v => !v)} aria-label={verPass ? "Ocultar contraseña" : "Mostrar contraseña"}>{verPass ? "🙈" : "👁️"}</button>
+              <button type="button" className="addon u-cur-pointer" onClick={() => setVerPass(v => !v)} aria-label={verPass ? "Ocultar contraseña" : "Mostrar contraseña"}>{verPass ? <IcoOcultar /> : <IcoVer />}</button>
             </div>
           </Field>
           {recuperacion && (
-            <div style={{ textAlign: "right", marginTop: -8 }}>
+            <div className="u-t-right u-mt--8">
               <button type="button" className="link-btn" onClick={() => ir("solicitar")}>¿Olvidó su contraseña?</button>
             </div>
           )}
@@ -96,9 +97,9 @@ export default function LoginModal({ onLogin, onClose, recuperacion, esLocal }) 
       {paso === "solicitar" && (
         <form onSubmit={solicitar} className="modal-body stack">
           <div>
-            <div style={{ fontSize: 34, textAlign: "center" }} aria-hidden="true">✉️</div>
+            <div className="modal-icono"><IcoCorreo size={28} /></div>
             <h2 className="modal-title">Recuperar contraseña</h2>
-            <p className="small muted" style={{ textAlign: "center" }}>
+            <p className="small muted u-t-center">
               {esLocal ? "Modo local: el código se mostrará en pantalla." : "Le enviaremos un código de 6 dígitos al email registrado en su usuario."}
             </p>
           </div>
@@ -121,7 +122,7 @@ export default function LoginModal({ onLogin, onClose, recuperacion, esLocal }) 
       {paso === "confirmar" && (
         <form onSubmit={confirmar} className="modal-body stack">
           <div>
-            <div style={{ fontSize: 34, textAlign: "center" }} aria-hidden="true">🔑</div>
+            <div className="modal-icono"><IcoLlave size={28} /></div>
             <h2 className="modal-title">Nueva contraseña</h2>
           </div>
           <Mensaje tipo="ok">{info}</Mensaje>

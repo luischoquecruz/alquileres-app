@@ -8,6 +8,7 @@
 //    "Tarifas"        — una fila por período: Clave | Datos (JSON)
 //    "Liquidaciones"  — una fila por período: Clave | Datos (JSON)
 //    "Usuarios"       — usuarios con contraseña hasheada (columna debeCambiar)
+//    "Registro"       — quién hizo cada cambio: Fecha | Usuario | Accion | Detalle
 //
 //  Seguridad:
 //    - Lecturas públicas devuelven solo los campos necesarios para la vista pública.
@@ -20,6 +21,12 @@
 //    - Recuperación de contraseña con un código de 6 dígitos enviado por email
 //      (MailApp). Requiere autorizar el permiso de envío de correo al desplegar.
 //    - Los textos que empiezan con = + - @ se guardan como texto, no como fórmula.
+//    - Los pagos nunca se borran: se anulan (estado "Anulado", quién, cuándo y motivo)
+//      y se pueden restaurar. Anónimos e inquilinos no reciben pagos anulados.
+//    - Cada escritura queda en la hoja "Registro" (sin contraseñas, PIN ni tokens).
+//    - Cambiar o recuperar la contraseña cierra las demás sesiones del usuario
+//      (versión de sesión por usuario en PropertiesService).
+//    - El bootstrap anónimo se guarda 5 min en CacheService y se invalida en cada escritura.
 // ══════════════════════════════════════════════════════════════
 
 const HOJA_PAGOS         = "Pagos";
@@ -29,12 +36,14 @@ const HOJA_SERVICIOS     = "Servicios";
 const HOJA_TARIFAS       = "Tarifas";
 const HOJA_LIQUIDACIONES = "Liquidaciones";
 const HOJA_USUARIOS      = "Usuarios";
+const HOJA_REGISTRO      = "Registro";
 
-const HEADERS_PAGOS     = ["ID","Fecha","CreadoEn","Inquilino","PersonaId","MontoRecibido","Cambio","PeriodoMes","PeriodoAnio","Alquiler","Agua","Luz","Gas","Internet","Otros","Total","Metodo","Estado","Notas","Detalle"];
+const HEADERS_PAGOS     = ["ID","Fecha","CreadoEn","Inquilino","PersonaId","MontoRecibido","Cambio","PeriodoMes","PeriodoAnio","Alquiler","Agua","Luz","Gas","Internet","Otros","Total","Metodo","Estado","Notas","Detalle","AnuladoPor","AnuladoEn","MotivoAnulacion"];
 const HEADERS_PERSONAS  = ["id","nombre","inmueble","telefono","email","notas","habitaciones","personas","activo","pin"];
 const HEADERS_SERVICIOS = ["id","label","icon","unit","tipo","reparto","requerido","orden"];
 const HEADERS_USUARIOS  = ["id","nombre","email","password","rol","personaId","debeCambiar"];
 const HEADERS_MAPA      = ["Clave","Datos"];
+const HEADERS_REGISTRO  = ["Fecha","Usuario","Accion","Detalle"];
 
 const CAMPOS_PERSONA_PUBLICOS = ["id","nombre","inmueble","habitaciones","personas","activo"];
 const CAMPOS_PAGO_PUBLICOS    = ["id","personaId","inquilino","periodoMes","periodoAnio","estado","total"];
@@ -52,6 +61,13 @@ const DUPLICADO_MS          = 120 * 1000;   // mismo pago enviado dos veces (dob
 const CODIGO_SEGUNDOS       = 15 * 60;      // validez del código de recuperación
 const CODIGO_MAX_INTENTOS   = 5;
 const RECUPERACION_MAX_HORA = 3;            // solicitudes de código por usuario y hora
+const ESTADO_ANULADO        = "Anulado";
+const MOTIVO_MAX            = 200;
+const REGISTRO_LIMITE       = 200;          // filas por defecto de getRegistro
+const REGISTRO_MAX          = 1000;
+const CACHE_PUBLICA         = "pub_bootstrap";
+const CACHE_PUBLICA_SEG     = 300;
+const CACHE_PUBLICA_MAX     = 90000;        // CacheService admite ~100 KB por valor
 const MENSAJE_RECUPERACION  = "Si el usuario existe y tiene un email registrado, le enviamos un código de 6 dígitos. Revise su correo (también la carpeta de spam).";
 
 // ── Entradas ────────────────────────────────────────────────
@@ -67,7 +83,7 @@ function doPost(e) {
     const sesion = leerSesion(body.token);
 
     switch (action) {
-      case "bootstrap":             return jsonResponse(bootstrap(sesion));
+      case "bootstrap":             return sesion ? jsonResponse(bootstrap(sesion)) : bootstrapPublico();
       case "login":                 return jsonResponse(login(body.usuario, body.password));
       case "logout":                if (body.token) CacheService.getScriptCache().remove("ses_" + body.token);
                                     return jsonResponse({ ok: true });
@@ -78,26 +94,41 @@ function doPost(e) {
     }
 
     const admin = requerirAdmin(sesion);
+    if (action === "getRegistro") return jsonResponse(leerRegistro(body.limite));
+
     const resultado = conLock(() => {
-      switch (action) {
-        case "saveConfig":      guardarJsonCelda(HOJA_CONFIG, body.config); return { ok: true };
-        case "createPago":      return crearPago(body.pago);
-        case "deletePago":      borrarFila(HOJA_PAGOS, body.id); return { ok: true };
-        case "upsertPersona":   guardarPersona(validarConId(body.persona)); return { ok: true };
-        case "deletePersona":   borrarFila(HOJA_PERSONAS, body.id); return { ok: true };
-        case "setPin":          return asignarPin(body.personaId, body.pin);
-        case "upsertServicio":  upsertFila(HOJA_SERVICIOS, HEADERS_SERVICIOS, validarConId(body.servicio)); return { ok: true };
-        case "deleteServicio":  borrarFila(HOJA_SERVICIOS, body.id); return { ok: true };
-        case "setTarifa":       setEntradaMapa(HOJA_TARIFAS, validarClave(body.clave), body.datos); return { ok: true };
-        case "setLiquidacion":  setEntradaMapa(HOJA_LIQUIDACIONES, validarClave(body.clave), body.datos); return { ok: true };
-        case "upsertUsuario":   return upsertUsuario(admin, body.usuario);
-        case "deleteUsuario":   return borrarUsuario(admin, body.id);
-        default:                return { ok: false, error: "Acción desconocida: " + action };
+      const antes = describirAntes(action, body);
+      const r = ejecutarAccionAdmin(admin, action, body);
+      if (r && r.ok) {
+        registrar(admin.nombre, NOMBRES_ACCION[action] || action, describirAccion(action, body, r, antes));
+        invalidarCachePublica();
       }
+      return r;
     });
     return jsonResponse(resultado);
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message || String(err), code: err.code || "ERROR" });
+  }
+}
+
+function ejecutarAccionAdmin(admin, action, body) {
+  switch (action) {
+    case "saveConfig":      guardarJsonCelda(HOJA_CONFIG, body.config); return { ok: true };
+    case "createPago":      return crearPago(body.pago);
+    // Compatibilidad: "eliminar" un pago ahora lo anula (queda en la hoja y se puede restaurar)
+    case "deletePago":      return anularPago(admin, body.id, body.motivo);
+    case "anularPago":      return anularPago(admin, body.id, body.motivo);
+    case "restaurarPago":   return restaurarPago(body.id);
+    case "upsertPersona":   guardarPersona(validarConId(body.persona)); return { ok: true };
+    case "deletePersona":   borrarFila(HOJA_PERSONAS, body.id); return { ok: true };
+    case "setPin":          return asignarPin(body.personaId, body.pin);
+    case "upsertServicio":  upsertFila(HOJA_SERVICIOS, HEADERS_SERVICIOS, validarConId(body.servicio)); return { ok: true };
+    case "deleteServicio":  borrarFila(HOJA_SERVICIOS, body.id); return { ok: true };
+    case "setTarifa":       setEntradaMapa(HOJA_TARIFAS, validarClave(body.clave), body.datos); return { ok: true };
+    case "setLiquidacion":  setEntradaMapa(HOJA_LIQUIDACIONES, validarClave(body.clave), body.datos); return { ok: true };
+    case "upsertUsuario":   return upsertUsuario(admin, body.usuario);
+    case "deleteUsuario":   return borrarUsuario(admin, body.id);
+    default:                return { ok: false, error: "Acción desconocida: " + action };
   }
 }
 
@@ -108,6 +139,7 @@ function bootstrap(sesion) {
   const rol = sesion && !sesion.debeCambiarPassword ? sesion.rol : null;
   const personas = leerTabla(HOJA_PERSONAS);
   const pagos = leerPagos();
+  const vigentes = pagos.filter(p => p.estado !== ESTADO_ANULADO);
   const config = leerJsonCelda(HOJA_CONFIG);
   const conPin = !!(config && config.consultaConPin === true);
 
@@ -124,15 +156,29 @@ function bootstrap(sesion) {
     data.usuarios = leerTabla(HOJA_USUARIOS).map(sinPassword);
   } else {
     data.personas = personas.map(p => soloCampos(p, CAMPOS_PERSONA_PUBLICOS));
-    data.pagos = conPin ? [] : pagos.map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
+    data.pagos = conPin ? [] : vigentes.map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
     if (rol === "inquilino") {
       // El inquilino ve el detalle completo solo de sus propios pagos
-      const propios = pagos.filter(p => String(p.personaId) === String(sesion.personaId));
+      const propios = vigentes.filter(p => String(p.personaId) === String(sesion.personaId));
       const ids = propios.map(p => String(p.id));
       data.pagos = data.pagos.filter(p => ids.indexOf(String(p.id)) < 0).concat(propios);
     }
   }
   return { ok: true, data: data, sesion: sesion ? sesionPublica(sesion) : null };
+}
+
+// Bootstrap de visitantes anónimos: es igual para todos, así que se guarda unos minutos en caché.
+function bootstrapPublico() {
+  const cache = CacheService.getScriptCache();
+  const guardado = cache.get(CACHE_PUBLICA);
+  if (guardado) return ContentService.createTextOutput(guardado).setMimeType(ContentService.MimeType.JSON);
+  const texto = JSON.stringify(bootstrap(null));
+  if (texto.length < CACHE_PUBLICA_MAX) cache.put(CACHE_PUBLICA, texto, CACHE_PUBLICA_SEG);
+  return ContentService.createTextOutput(texto).setMimeType(ContentService.MimeType.JSON);
+}
+
+function invalidarCachePublica() {
+  CacheService.getScriptCache().remove(CACHE_PUBLICA);
 }
 
 function personaParaAdmin(p) {
@@ -192,7 +238,7 @@ function login(usuario, password) {
 
   const sesion = {
     id: u.id, nombre: u.nombre, email: u.email, rol: u.rol === "admin" ? "admin" : "inquilino",
-    personaId: u.personaId || null, debeCambiarPassword: debeCambiar,
+    personaId: u.personaId || null, debeCambiarPassword: debeCambiar, ver: versionSesion(u.id),
   };
   const token = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
   cache.put("ses_" + token, JSON.stringify(sesion), SESION_SEGUNDOS);
@@ -218,9 +264,11 @@ function cambiarPassword(sesion, token, actual, nueva) {
     setCampoUsuario(sheet, sesion.id, "password", hash);
     setCampoUsuario(sheet, sesion.id, "debeCambiar", false);
   });
-  // La sesión actual (mismo token) queda habilitada sin volver a iniciar sesión
-  const nuevaSesion = Object.assign({}, sesion, { debeCambiarPassword: false });
+  // Las demás sesiones del usuario se cierran; la actual (mismo token) sigue habilitada
+  const ver = subirVersionSesion(sesion.id);
+  const nuevaSesion = Object.assign({}, sesion, { debeCambiarPassword: false, ver: ver });
   if (token) CacheService.getScriptCache().put("ses_" + token, JSON.stringify(nuevaSesion), SESION_SEGUNDOS);
+  registrar(sesion.nombre, "Cambiar contraseña", "Cambió su propia contraseña; se cerraron sus otras sesiones");
   return { ok: true, sesion: sesionPublica(nuevaSesion) };
 }
 
@@ -233,7 +281,22 @@ function setCampoUsuario(sheet, id, campo, valor) {
 function leerSesion(token) {
   if (!token) return null;
   const raw = CacheService.getScriptCache().get("ses_" + token);
-  return raw ? JSON.parse(raw) : null;
+  if (!raw) return null;
+  const sesion = JSON.parse(raw);
+  // Una sesión abierta antes de cambiar o recuperar la contraseña ya no vale
+  if ((Number(sesion.ver) || 0) !== versionSesion(sesion.id)) return null;
+  return sesion;
+}
+
+// Versión de sesión por usuario: al subirla, todas las sesiones anteriores quedan inválidas
+function versionSesion(id) {
+  return Number(PropertiesService.getScriptProperties().getProperty("sesver_" + id)) || 0;
+}
+
+function subirVersionSesion(id) {
+  const v = versionSesion(id) + 1;
+  PropertiesService.getScriptProperties().setProperty("sesver_" + id, String(v));
+  return v;
 }
 
 function requerirSesion(sesion) {
@@ -336,6 +399,8 @@ function confirmarRecuperacion(usuario, codigo, nueva) {
   cache.remove("fail_" + String(u.email || "").trim().toLowerCase());
   cache.remove("fail_" + String(u.nombre || "").trim().toLowerCase());
   cache.remove("fail_" + usuario);
+  subirVersionSesion(u.id);
+  registrar(u.nombre, "Recuperar contraseña", "Contraseña restablecida con código por email; se cerraron sus sesiones");
   return { ok: true };
 }
 
@@ -399,6 +464,7 @@ function crearPago(pago) {
   const ahora = Date.now();
   const existentes = leerPagos();
   const duplicado = existentes.some(p =>
+    p.estado !== ESTADO_ANULADO &&
     String(p.personaId) === String(pago.personaId) &&
     String(p.periodoMes) === String(pago.periodoMes) &&
     String(p.periodoAnio) === String(pago.periodoAnio) &&
@@ -421,6 +487,44 @@ function crearPago(pago) {
   delete fila.montos;
   upsertFila(HOJA_PAGOS, HEADERS_PAGOS, fila);
   return { ok: true, id: fila.id, creadoEn: fila.creadoEn };
+}
+
+// Los pagos no se borran: se anulan y quedan en la hoja con quién, cuándo y por qué.
+function filaDePago(id) {
+  if (id === undefined || id === null || id === "") throw errorCodigo("Registro sin id", "VALIDACION");
+  const sheet = asegurarHoja(HOJA_PAGOS);
+  const headers = asegurarHeaders(sheet, HEADERS_PAGOS);
+  const row = indiceFilaPorId(sheet, headers, id);
+  if (row < 0) throw errorCodigo("Pago no encontrado", "VALIDACION");
+  const col = campo => headers.findIndex(h => claveDeHeader(h) === campo) + 1;
+  const estado = String(sheet.getRange(row, col("estado")).getValue());
+  const set = (campo, valor) => sheet.getRange(row, col(campo)).setValue(valorParaCelda(valor));
+  return { estado: estado, set: set };
+}
+
+function anularPago(admin, id, motivo) {
+  const fila = filaDePago(id);
+  if (fila.estado === ESTADO_ANULADO) throw errorCodigo("El pago ya está anulado", "VALIDACION");
+  const pago = {
+    id: id, estado: ESTADO_ANULADO, anuladoPor: String(admin.nombre || ""),
+    anuladoEn: new Date().toISOString(), motivoAnulacion: String(motivo || "").trim().slice(0, MOTIVO_MAX),
+  };
+  fila.set("estado", pago.estado);
+  fila.set("anuladoPor", pago.anuladoPor);
+  fila.set("anuladoEn", pago.anuladoEn);
+  fila.set("motivoAnulacion", pago.motivoAnulacion);
+  return { ok: true, pago: pago };
+}
+
+function restaurarPago(id) {
+  const fila = filaDePago(id);
+  if (fila.estado !== ESTADO_ANULADO) throw errorCodigo("El pago no está anulado", "VALIDACION");
+  const pago = { id: id, estado: "Pagado", anuladoPor: "", anuladoEn: "", motivoAnulacion: "" };
+  fila.set("estado", pago.estado);
+  fila.set("anuladoPor", "");
+  fila.set("anuladoEn", "");
+  fila.set("motivoAnulacion", "");
+  return { ok: true, pago: pago };
 }
 
 // ── Personas y PIN de consulta ──────────────────────────────
@@ -465,6 +569,7 @@ function consultarDeuda(personaId, pin) {
 
   const nombre = String(persona.nombre || "").trim().toLowerCase();
   const pagos = leerPagos()
+    .filter(p => p.estado !== ESTADO_ANULADO)
     .filter(p => String(p.personaId) === personaId ||
       (!p.personaId && nombre && String(p.inquilino || "").trim().toLowerCase() === nombre))
     .map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
@@ -503,6 +608,8 @@ function upsertUsuario(admin, u) {
     id: u.id, nombre: String(u.nombre).trim(), email: String(u.email).trim(), password: password,
     rol: u.rol === "admin" ? "admin" : "inquilino", personaId: u.personaId || "", debeCambiar: debeCambiar,
   });
+  // Contraseña temporal puesta a otro usuario: sus sesiones abiertas se cierran
+  if (u.password && !esPropio && existente) subirVersionSesion(u.id);
   return { ok: true };
 }
 
@@ -513,11 +620,101 @@ function borrarUsuario(admin, id) {
   if (String(u.id) === String(admin.id)) throw errorCodigo("No puede eliminar su propio usuario", "VALIDACION");
   if (u.rol === "admin" && contarAdmins(usuarios) <= 1) throw errorCodigo("Debe quedar al menos un administrador", "VALIDACION");
   borrarFila(HOJA_USUARIOS, id);
+  subirVersionSesion(u.id);
   return { ok: true };
 }
 
 function contarAdmins(usuarios) { return usuarios.filter(u => u.rol === "admin").length; }
 function sinPassword(u) { const r = Object.assign({}, u); delete r.password; return r; }
+
+// ── Registro de cambios ─────────────────────────────────────
+
+const NOMBRES_ACCION = {
+  saveConfig: "Guardar configuración", createPago: "Registrar pago", deletePago: "Anular pago",
+  anularPago: "Anular pago", restaurarPago: "Restaurar pago", upsertPersona: "Guardar persona",
+  deletePersona: "Eliminar persona", setPin: "PIN de consulta", upsertServicio: "Guardar servicio",
+  deleteServicio: "Eliminar servicio", setTarifa: "Guardar tarifas", setLiquidacion: "Guardar liquidación",
+  upsertUsuario: "Guardar usuario", deleteUsuario: "Eliminar usuario",
+};
+
+function textoPago(p) {
+  if (!p) return "";
+  return (p.inquilino || "inquilino " + p.personaId) + ", " + p.periodoMes + " " + p.periodoAnio + ", Bs " + p.total;
+}
+
+// Lo que hay que leer ANTES de ejecutar (p. ej. el nombre de lo que se elimina)
+function describirAntes(action, body) {
+  const buscar = (hoja, id) => leerTabla(hoja).find(x => String(x.id) === String(id)) || null;
+  switch (action) {
+    case "deletePago": case "anularPago": case "restaurarPago":
+      return leerPagos().find(p => String(p.id) === String(body.id)) || null;
+    case "deletePersona": return buscar(HOJA_PERSONAS, body.id);
+    case "setPin":        return buscar(HOJA_PERSONAS, body.personaId);
+    case "deleteServicio": return buscar(HOJA_SERVICIOS, body.id);
+    case "deleteUsuario": return buscar(HOJA_USUARIOS, body.id);
+    default:              return null;
+  }
+}
+
+// Texto legible para la hoja Registro. Nunca incluye contraseñas, PIN, hashes ni tokens.
+function describirAccion(action, body, r, antes) {
+  const nombre = x => (x && (x.nombre || x.label)) || "id " + ((x && x.id) || body.id);
+  switch (action) {
+    case "saveConfig": return "Configuración actualizada" + (body.config && body.config.consultaConPin === true ? " (consulta con PIN activa)" : "");
+    case "createPago": {
+      const p = body.pago || {};
+      return "Pago " + r.id + " de " + textoPago(p) + (p.metodo ? ", " + p.metodo : "");
+    }
+    case "deletePago": case "anularPago":
+      return "Pago " + body.id + (antes ? " de " + textoPago(antes) : "") + (r.pago.motivoAnulacion ? ". Motivo: " + r.pago.motivoAnulacion : "");
+    case "restaurarPago": return "Pago " + body.id + (antes ? " de " + textoPago(antes) : "");
+    case "upsertPersona": {
+      const p = body.persona || {};
+      return (p.nombre || "id " + p.id) + " (" + (p.habitaciones || 1) + " hab, " + (p.personas || 1) + " pers" + (p.activo === false ? ", inactiva" : "") + ")";
+    }
+    case "deletePersona": return nombre(antes || { id: body.id });
+    case "setPin": return "PIN " + (r.tienePin ? "asignado a " : "quitado a ") + nombre(antes || { id: body.personaId });
+    case "upsertServicio": return (body.servicio && (body.servicio.label || body.servicio.id)) || "";
+    case "deleteServicio": return nombre(antes || { id: body.id });
+    case "setTarifa": return "Período " + body.clave + (body.datos === null || body.datos === undefined ? " (eliminadas)" : "");
+    case "setLiquidacion": return "Período " + body.clave + (body.datos === null || body.datos === undefined ? " (eliminada)" : "");
+    case "upsertUsuario": {
+      const u = body.usuario || {};
+      return (u.nombre || "") + " (" + (u.email || "") + ", " + (u.rol === "admin" ? "admin" : "inquilino") + ")" + (u.password ? ", con contraseña nueva" : "");
+    }
+    case "deleteUsuario": return nombre(antes || { id: body.id });
+    default: return "";
+  }
+}
+
+function registrar(usuario, accion, detalle) {
+  try {
+    const sheet = asegurarHoja(HOJA_REGISTRO);
+    asegurarHeaders(sheet, HEADERS_REGISTRO);
+    sheet.appendRow([new Date().toISOString(), String(usuario || ""), String(accion || ""), String(detalle || "")].map(valorParaCelda));
+  } catch (err) {
+    // El registro nunca debe impedir la operación principal
+    console.error("No se pudo escribir el registro: " + (err && err.message));
+  }
+}
+
+// Últimas filas del registro, de la más nueva a la más vieja (lee solo las filas necesarias)
+function leerRegistro(limite) {
+  limite = Math.min(Math.max(parseInt(limite, 10) || REGISTRO_LIMITE, 1), REGISTRO_MAX);
+  const sheet = asegurarHoja(HOJA_REGISTRO);
+  const headers = asegurarHeaders(sheet, HEADERS_REGISTRO);
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, registro: [] };
+  const n = Math.min(limite, lastRow - 1);
+  const filas = sheet.getRange(lastRow - n + 1, 1, n, headers.length).getValues();
+  const col = h => headers.indexOf(h);
+  const texto = v => (v instanceof Date ? v.toISOString() : String(v === undefined || v === null ? "" : v));
+  const registro = filas
+    .filter(f => f.some(c => c !== ""))
+    .map(f => ({ fecha: texto(f[col("Fecha")]), usuario: texto(f[col("Usuario")]), accion: texto(f[col("Accion")]), detalle: texto(f[col("Detalle")]) }))
+    .reverse();
+  return { ok: true, registro: registro };
+}
 
 // ══════════════════════════════════════════════════════════════
 //  HELPERS

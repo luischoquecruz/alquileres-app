@@ -8,6 +8,7 @@ const codigo = readFileSync(new URL("../Code.gs", import.meta.url), "utf8");
 function crearEntorno({ mailFalla = false } = {}) {
   const hojas = {};
   const cache = new Map();
+  const propiedades = new Map();
   const correos = [];
 
   const crearHoja = () => {
@@ -50,6 +51,12 @@ function crearEntorno({ mailFalla = false } = {}) {
         remove: k => cache.delete(k),
       }),
     },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => (propiedades.has(k) ? propiedades.get(k) : null),
+        setProperty: (k, v) => propiedades.set(k, String(v)),
+      }),
+    },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => {} }) },
     ContentService: {
       MimeType: { JSON: "json" },
@@ -69,7 +76,7 @@ function crearEntorno({ mailFalla = false } = {}) {
   const fn = new Function(...Object.keys(globals), `${codigo}; return { doPost, hojas: null };`);
   const { doPost } = fn(...Object.values(globals));
   const llamar = body => doPost({ postData: { contents: JSON.stringify(body) } });
-  return { llamar, hojas, crearHoja, correos, cache };
+  return { llamar, hojas, crearHoja, correos, cache, propiedades };
 }
 
 describe("Code.gs", () => {
@@ -146,7 +153,7 @@ describe("Code.gs", () => {
     expect(loginAdmin().code).toBe("BLOQUEADO");
   });
 
-  it("pagos: id del servidor, montos dinámicos, anti doble envío y borrado por id", () => {
+  it("pagos: id del servidor, montos dinámicos, anti doble envío y anulación por id", () => {
     const { token } = adminListo();
     const pago = { id: 10, personaId: "1", inquilino: "Ana", periodoMes: "Enero", periodoAnio: 2026, total: 150, metodo: "Efectivo", fecha: "2026-01-05", montos: { agua: 50, cable_1: 100 } };
     const r = env.llamar({ action: "createPago", token, pago });
@@ -161,8 +168,12 @@ describe("Code.gs", () => {
     const pub = env.llamar({ action: "bootstrap" }).data.pagos[0];
     expect(pub.metodo).toBeUndefined();
     expect(pub.total).toBe(150);
-    env.llamar({ action: "deletePago", token, id: r.id });
-    expect(env.llamar({ action: "bootstrap", token }).data.pagos).toHaveLength(0);
+    // deletePago ya no borra la fila: es un alias de anularPago (el pago queda en la hoja, anulado)
+    expect(env.llamar({ action: "deletePago", token, id: r.id }).ok).toBe(true);
+    const tras = env.llamar({ action: "bootstrap", token }).data.pagos;
+    expect(tras).toHaveLength(1);
+    expect(tras[0].estado).toBe("Anulado");
+    expect(env.llamar({ action: "bootstrap" }).data.pagos).toHaveLength(0); // el público no lo ve
   });
 
   it("pagos: un id enviado por el cliente no sobrescribe un pago existente", () => {
@@ -229,7 +240,9 @@ describe("Code.gs", () => {
     env.llamar({ action: "createPago", token, pago: { id: 6, personaId: "1", periodoMes: "Enero", periodoAnio: 2026, total: 10, montos: { luz: 10 } } });
     const pagos = env.llamar({ action: "bootstrap", token }).data.pagos;
     expect(pagos.find(p => p.id === 5)).toMatchObject({ agua: 40, luz: 60, inquilino: "Beto" });
-    expect(sheet._celdas()[0].at(-1)).toBe("Detalle");
+    // Detalle se agrega tras las columnas viejas; luego van las columnas de anulación
+    const encabezados = sheet._celdas()[0];
+    expect(encabezados.slice(viejos.length)).toEqual(["Detalle", "AnuladoPor", "AnuladoEn", "MotivoAnulacion"]);
   });
   it("M3: con la contraseña por defecto no permite acciones de admin hasta cambiarla", () => {
     const { token, sesion } = loginAdmin();
@@ -398,5 +411,158 @@ describe("Code.gs", () => {
       expect(conUsuario).toEqual(sinUsuario);
       expect(errores.join(" ")).toContain("cuota de correo agotada");
     } finally { console.error = original; }
+  });
+
+  // ── Pagos anulados, registro de cambios, versión de sesión y caché pública ──
+
+  const crearPagoAna = (token, extra = {}) => env.llamar({ action: "createPago", token, pago: {
+    personaId: "1", inquilino: "Ana", periodoMes: "Noviembre", periodoAnio: 2026, total: 650, metodo: "Efectivo", montos: { alquiler: 650 }, ...extra,
+  } });
+
+  it("anula un pago con quién, cuándo y motivo, y lo restaura", () => {
+    const { token } = adminListo();
+    const { id } = crearPagoAna(token);
+    const a = env.llamar({ action: "anularPago", token, id, motivo: "  Cobrado dos veces  " });
+    expect(a.ok).toBe(true);
+    expect(a.pago).toMatchObject({ id, estado: "Anulado", anuladoPor: "Administrador", motivoAnulacion: "Cobrado dos veces" });
+    expect(new Date(a.pago.anuladoEn).getTime()).toBeGreaterThan(0);
+    const enHoja = env.llamar({ action: "bootstrap", token }).data.pagos.find(p => p.id === id);
+    expect(enHoja).toMatchObject({ estado: "Anulado", anuladoPor: "Administrador", motivoAnulacion: "Cobrado dos veces" });
+
+    const r = env.llamar({ action: "restaurarPago", token, id });
+    expect(r.ok).toBe(true);
+    expect(r.pago).toEqual({ id, estado: "Pagado", anuladoPor: "", anuladoEn: "", motivoAnulacion: "" });
+    expect(env.llamar({ action: "bootstrap", token }).data.pagos.find(p => p.id === id).estado).toBe("Pagado");
+  });
+
+  it("no anula dos veces, no restaura un pago vigente y rechaza ids inexistentes", () => {
+    const { token } = adminListo();
+    const { id } = crearPagoAna(token);
+    expect(env.llamar({ action: "restaurarPago", token, id }).code).toBe("VALIDACION");
+    expect(env.llamar({ action: "anularPago", token, id }).ok).toBe(true);
+    expect(env.llamar({ action: "anularPago", token, id }).code).toBe("VALIDACION");
+    expect(env.llamar({ action: "anularPago", token, id: 999 }).code).toBe("VALIDACION");
+    expect(env.llamar({ action: "anularPago", token }).code).toBe("VALIDACION");
+    // el motivo se recorta a 200 caracteres
+    const { id: id2 } = crearPagoAna(token, { total: 10 });
+    expect(env.llamar({ action: "anularPago", token, id: id2, motivo: "x".repeat(500) }).pago.motivoAnulacion).toHaveLength(200);
+  });
+
+  it("anónimos, inquilinos y consultarDeuda no reciben pagos anulados; un anulado no cuenta como duplicado", () => {
+    const { token } = adminListo();
+    env.llamar({ action: "upsertPersona", token, persona: { id: 1, nombre: "Ana", activo: true } });
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana", email: "ana", password: "secreta1", rol: "inquilino", personaId: 1 } });
+    const { id } = crearPagoAna(token);
+    env.llamar({ action: "anularPago", token, id });
+    expect(env.llamar({ action: "bootstrap" }).data.pagos).toHaveLength(0);
+    expect(env.llamar({ action: "consultarDeuda", personaId: 1 }).pagos).toHaveLength(0);
+    const inq = env.llamar({ action: "login", usuario: "ana", password: "secreta1" });
+    env.llamar({ action: "changePassword", token: inq.token, actual: "secreta1", nueva: "propia123" });
+    expect(env.llamar({ action: "bootstrap", token: inq.token }).data.pagos).toHaveLength(0);
+    // volver a registrar el mismo monto enseguida no es "doble envío" si el anterior fue anulado
+    expect(crearPagoAna(token).ok).toBe(true);
+  });
+
+  it("registra cada escritura con usuario y detalle legible, sin contraseñas ni PIN", () => {
+    const { token } = adminListo();
+    env.llamar({ action: "upsertPersona", token, persona: { id: 1, nombre: "Ana", habitaciones: 2, personas: 3, activo: true } });
+    env.llamar({ action: "setPin", token, personaId: 1, pin: "4821" });
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Beto", email: "beto", password: "clave-secreta-9", rol: "inquilino" } });
+    const { id } = crearPagoAna(token);
+    env.llamar({ action: "anularPago", token, id, motivo: "error de carga" });
+    env.llamar({ action: "setLiquidacion", token, clave: "2026-11", datos: { servicios: {} } });
+    env.llamar({ action: "upsertPersona", token, persona: { id: 1, nombre: "Ana", habitaciones: 2, personas: 4, activo: true } });
+    expect(env.llamar({ action: "anularPago", token, id }).ok).toBe(false); // un error no se registra
+
+    const r = env.llamar({ action: "getRegistro", token });
+    expect(r.ok).toBe(true);
+    const acciones = r.registro.map(x => x.accion);
+    expect(acciones.slice(0, 5)).toEqual(["Guardar persona", "Guardar liquidación", "Anular pago", "Registrar pago", "Guardar usuario"]);
+    expect(acciones).toContain("PIN de consulta");
+    expect(acciones).toContain("Cambiar contraseña"); // el cambio de admin123 de adminListo()
+    expect(acciones.filter(a => a === "Anular pago")).toHaveLength(1);
+    expect(r.registro.every(x => x.usuario === "Administrador")).toBe(true);
+    const anul = r.registro.find(x => x.accion === "Anular pago");
+    expect(anul.detalle).toBe(`Pago ${id} de Ana, Noviembre 2026, Bs 650. Motivo: error de carga`);
+    expect(r.registro.find(x => x.accion === "PIN de consulta").detalle).toBe("PIN asignado a Ana");
+
+    const todo = JSON.stringify(env.hojas.Registro._celdas());
+    for (const secreto of ["4821", "clave-secreta-9", "segura123", "admin123", "sha256$", token]) expect(todo).not.toContain(secreto);
+    expect(env.llamar({ action: "getRegistro", token, limite: 2 }).registro).toHaveLength(2);
+  });
+
+  it("getRegistro exige sesión de admin", () => {
+    expect(env.llamar({ action: "getRegistro" }).code).toBe("SESION");
+    const { token } = adminListo();
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana", email: "ana", password: "secreta1", rol: "inquilino" } });
+    const inq = env.llamar({ action: "login", usuario: "ana", password: "secreta1" });
+    expect(env.llamar({ action: "getRegistro", token: inq.token }).code).toBe("PERMISO");
+  });
+
+  it("cambiar la contraseña cierra las otras sesiones; la que la cambió sigue válida", () => {
+    const { token: t1 } = adminListo(); // t1 cambió admin123 -> segura123
+    const t2 = env.llamar({ action: "login", usuario: "admin", password: "segura123" }).token;
+    expect(env.llamar({ action: "bootstrap", token: t2 }).sesion).not.toBeNull();
+    expect(env.llamar({ action: "changePassword", token: t1, actual: "segura123", nueva: "otra-clave1" }).ok).toBe(true);
+    expect(env.llamar({ action: "bootstrap", token: t1 }).sesion.rol).toBe("admin");
+    expect(env.llamar({ action: "upsertPersona", token: t1, persona: { id: 1, nombre: "Ana" } }).ok).toBe(true);
+    expect(env.llamar({ action: "bootstrap", token: t2 }).sesion).toBeNull();
+    expect(env.llamar({ action: "upsertPersona", token: t2, persona: { id: 1, nombre: "Ana" } }).code).toBe("SESION");
+  });
+
+  it("recuperar la contraseña cierra todas las sesiones de ese usuario", () => {
+    const { token } = adminListo();
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana", email: "ana@x.com", password: "secreta1", rol: "inquilino" } });
+    const inq = env.llamar({ action: "login", usuario: "ana@x.com", password: "secreta1" });
+    expect(env.llamar({ action: "bootstrap", token: inq.token }).sesion).not.toBeNull();
+    env.llamar({ action: "solicitarRecuperacion", usuario: "ana@x.com" });
+    expect(env.llamar({ action: "confirmarRecuperacion", usuario: "ana@x.com", codigo: codigoDelCorreo(), nueva: "nueva-ana1" }).ok).toBe(true);
+    expect(env.llamar({ action: "bootstrap", token: inq.token }).sesion).toBeNull();
+    expect(env.llamar({ action: "bootstrap", token }).sesion.rol).toBe("admin"); // otros usuarios no se ven afectados
+    expect(env.llamar({ action: "getRegistro", token }).registro[0]).toMatchObject({ usuario: "Ana", accion: "Recuperar contraseña" });
+  });
+
+  it("una contraseña temporal puesta por el admin o eliminar el usuario cierra sus sesiones", () => {
+    const { token } = adminListo();
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana", email: "ana", password: "secreta1", rol: "inquilino" } });
+    const a1 = env.llamar({ action: "login", usuario: "ana", password: "secreta1" }).token;
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana", email: "ana", password: "temporal1", rol: "inquilino" } });
+    expect(env.llamar({ action: "bootstrap", token: a1 }).sesion).toBeNull();
+    const a2 = env.llamar({ action: "login", usuario: "ana", password: "temporal1" }).token;
+    env.llamar({ action: "upsertUsuario", token, usuario: { id: 2, nombre: "Ana María", email: "ana", rol: "inquilino" } }); // sin contraseña: no cierra
+    expect(env.llamar({ action: "bootstrap", token: a2 }).sesion).not.toBeNull();
+    env.llamar({ action: "deleteUsuario", token, id: 2 });
+    expect(env.llamar({ action: "bootstrap", token: a2 }).sesion).toBeNull();
+    expect(env.llamar({ action: "bootstrap", token }).sesion.rol).toBe("admin");
+  });
+
+  it("caché del bootstrap anónimo: se sirve desde la caché y se invalida al escribir", () => {
+    const { token } = adminListo();
+    env.llamar({ action: "upsertPersona", token, persona: { id: 1, nombre: "Ana", activo: true } });
+    const p1 = env.llamar({ action: "bootstrap" });
+    expect(env.cache.has("pub_bootstrap")).toBe(true);
+    // un cambio hecho a mano en la hoja no se ve mientras dure la caché (prueba que se sirve desde ella)
+    env.hojas.Personas._celdas()[1][1] = "Cambiado a mano";
+    expect(env.llamar({ action: "bootstrap" })).toEqual(p1);
+    // la sesión de admin nunca usa la caché
+    expect(env.llamar({ action: "bootstrap", token }).data.personas[0].nombre).toBe("Cambiado a mano");
+    // cualquier escritura de admin la invalida
+    crearPagoAna(token);
+    expect(env.cache.has("pub_bootstrap")).toBe(false);
+    const p2 = env.llamar({ action: "bootstrap" });
+    expect(p2.data.personas[0].nombre).toBe("Cambiado a mano");
+    expect(p2.data.pagos).toHaveLength(1);
+    // una escritura fallida no la invalida
+    expect(env.cache.has("pub_bootstrap")).toBe(true);
+    env.llamar({ action: "anularPago", token, id: 999 });
+    expect(env.cache.has("pub_bootstrap")).toBe(true);
+  });
+
+  it("no guarda en caché un bootstrap anónimo demasiado grande", () => {
+    const { token } = adminListo();
+    for (let i = 1; i <= 40; i++) env.llamar({ action: "upsertPersona", token, persona: { id: i, nombre: "Persona " + "x".repeat(2500) + i, activo: true } });
+    const r = env.llamar({ action: "bootstrap" });
+    expect(r.data.personas).toHaveLength(40);
+    expect(env.cache.has("pub_bootstrap")).toBe(false);
   });
 });

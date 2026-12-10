@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   SEReparto, montoServicio, detalleServicio, totalesPorPersona, estadoCuenta,
   serviciosDePersona, vincularPagos, totalFactorServicio,
-  saldoPeriodo, repartirPago, ultimoPeriodoLiquidado,
+  saldoPeriodo, repartirPago, ultimoPeriodoLiquidado, montoPagado,
 } from "./calculos.js";
 import { esc, periodoKey, fmtMoney } from "./format.js";
-import { desdeHaceMeses } from "./filtros.js";
+import { desdeHaceMeses, aplicarFiltros } from "./filtros.js";
 
 const luz = { id: "luz", label: "Luz", reparto: SEReparto.HABITACIONES };
 const agua = { id: "agua", label: "Agua", reparto: SEReparto.PERSONAS };
@@ -198,5 +198,27 @@ describe("formato y filtros", () => {
   it("filtrosIniciales abarca 3 meses", () => {
     expect(desdeHaceMeses(2, new Date(2026, 0, 15))).toBe("2025-11-01");
     expect(desdeHaceMeses(2, new Date(2026, 11, 10))).toBe("2026-10-01");
+  });
+});
+
+describe("aplicarFiltros y pagos anulados", () => {
+  const pagos = [
+    { id: 1, fecha: "2026-11-02", estado: "Pagado", total: 10 },
+    { id: 2, fecha: "2026-11-03", estado: "Anulado", total: 20 },
+    { id: 3, fecha: "2026-11-04", estado: "Pendiente", total: 30 },
+  ];
+  const base = { desde: "", hasta: "", inquilino: "", metodo: "" };
+  it("sin estado muestra todo menos lo anulado; 'Anulado' muestra solo anulados", () => {
+    expect(aplicarFiltros(pagos, { ...base, estado: "" }).map(p => p.id)).toEqual([1, 3]);
+    expect(aplicarFiltros(pagos, { ...base, estado: "Anulado" }).map(p => p.id)).toEqual([2]);
+    expect(aplicarFiltros(pagos, { ...base, estado: "Pagado" }).map(p => p.id)).toEqual([1]);
+  });
+  it("montoPagado no suma pagos anulados", () => {
+    const persona = { id: 9, nombre: "Ana" };
+    const ps = [
+      { personaId: 9, periodoMes: "Noviembre", periodoAnio: 2026, estado: "Pagado", total: 10 },
+      { personaId: 9, periodoMes: "Noviembre", periodoAnio: 2026, estado: "Anulado", total: 99 },
+    ];
+    expect(montoPagado(ps, persona, "Noviembre", 2026)).toBe(10);
   });
 });

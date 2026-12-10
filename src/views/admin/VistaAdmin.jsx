@@ -10,34 +10,37 @@ import VistaServicios from "./VistaServicios.jsx";
 import VistaPersonas from "./VistaPersonas.jsx";
 import VistaTarifas from "./VistaTarifas.jsx";
 import VistaUsuarios from "./VistaUsuarios.jsx";
+import VistaRegistro from "./VistaRegistro.jsx";
 import { filtrosIniciales, aplicarFiltros } from "../../lib/filtros.js";
 import { SelectorTema } from "../../ui.jsx";
+import { IcoCandado, IcoCobro, IcoConfig, IcoDocumento, IcoEspera, IcoFinanzas, IcoHistorial, IcoLlave, IcoLocal, IcoMenu, IcoPagar, IcoPaquete, IcoPersonas, IcoRecargar, IcoRecibo, IcoRegistro, IcoSalir, IcoTarifas } from "../../iconos.jsx";
 
 // Secciones agrupadas; `corto` se usa en la navegación inferior del celular.
 const GRUPOS = [
   ["Operación", [
-    { id: "cobro-rapido", label: "Cobro rápido", corto: "Cobro", icon: "☑️" },
-    { id: "nuevo-pago", label: "Registrar Pago", corto: "Registrar", icon: "💳" },
-    { id: "historial", label: "Historial", corto: "Historial", icon: "📋", cuenta: d => d.pagos.length },
-    { id: "liquidaciones", label: "Liquidaciones", corto: "Liquidar", icon: "📄" },
-    { id: "tarifas", label: "Tarifas", corto: "Tarifas", icon: "💰" },
+    { id: "cobro-rapido", label: "Cobro rápido", corto: "Cobro", Icono: IcoCobro },
+    { id: "nuevo-pago", label: "Registrar Pago", corto: "Registrar", Icono: IcoPagar },
+    { id: "historial", label: "Historial", corto: "Historial", Icono: IcoHistorial, cuenta: d => d.pagos.filter(p => p.estado !== "Anulado").length },
+    { id: "liquidaciones", label: "Liquidaciones", corto: "Liquidar", Icono: IcoDocumento },
+    { id: "tarifas", label: "Tarifas", corto: "Tarifas", Icono: IcoTarifas },
   ]],
   ["Reportes", [
-    { id: "informe", label: "Resumen Financiero", corto: "Finanzas", icon: "📊" },
-    { id: "resumen-persona", label: "Resumen por Persona", corto: "Por persona", icon: "🧾" },
+    { id: "informe", label: "Resumen Financiero", corto: "Finanzas", Icono: IcoFinanzas },
+    { id: "resumen-persona", label: "Resumen por Persona", corto: "Por persona", Icono: IcoRecibo },
   ]],
   ["Administración", [
-    { id: "personas", label: "Personas", corto: "Personas", icon: "👥", cuenta: d => d.personas.length },
-    { id: "servicios", label: "Servicios", corto: "Servicios", icon: "📦", cuenta: d => d.servicios.length },
-    { id: "usuarios", label: "Usuarios", corto: "Usuarios", icon: "🔐" },
+    { id: "personas", label: "Personas", corto: "Personas", Icono: IcoPersonas, cuenta: d => d.personas.length },
+    { id: "servicios", label: "Servicios", corto: "Servicios", Icono: IcoPaquete, cuenta: d => d.servicios.length },
+    { id: "usuarios", label: "Usuarios", corto: "Usuarios", Icono: IcoCandado },
+    { id: "registro", label: "Registro de cambios", corto: "Registro", Icono: IcoRegistro },
   ]],
 ];
 const SECCIONES = GRUPOS.flatMap(([, items]) => items);
 const NAV_MOVIL = ["cobro-rapido", "nuevo-pago", "historial", "liquidaciones"];
 
-const nombreAccesible = (s, datos) => `${s.icon} ${s.label}${s.cuenta ? ` (${s.cuenta(datos)})` : ""}`;
+const nombreAccesible = (s, datos) => `${s.label}${s.cuenta ? ` (${s.cuenta(datos)})` : ""}`;
 
-export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esLocal, onRecargar, onLogout, onConfig, onCambiarPassword, tema, setTema, notificar }) {
+export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esLocal, onRecargar, onLogout, onConfig, onCambiarPassword, tema, setTema, notificar, cargarRegistro }) {
   const { personas, servicios, pagos, liquidaciones, tarifas, usuarios } = datos;
   const isMobile = useMobile();
   const [tab, setTab] = useState("historial");
@@ -70,6 +73,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
     servicios: () => <VistaServicios {...comunes} servicios={servicios} />,
     personas: () => <VistaPersonas {...comunes} personas={personas} />,
     usuarios: () => <VistaUsuarios {...comunes} usuarios={usuarios} personas={personas} sesion={sesion} />,
+    registro: () => <VistaRegistro cargarRegistro={cargarRegistro} />,
   };
 
   const inicial = String(sesion.nombre || "?").charAt(0).toUpperCase();
@@ -88,7 +92,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
                 <div className="nav-group-label">{grupo}</div>
                 {items.map(s => (
                   <button key={s.id} className="nav-item" onClick={() => ir(s.id)} aria-current={tab === s.id ? "page" : undefined} aria-label={nombreAccesible(s, datos)}>
-                    <span className="nav-icon" aria-hidden="true">{s.icon}</span>
+                    <span className="nav-icon" aria-hidden="true"><s.Icono size={20} /></span>
                     <span>{s.label}</span>
                     {s.cuenta && <span className="nav-count" aria-hidden="true">{s.cuenta(datos)}</span>}
                   </button>
@@ -97,21 +101,21 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
             ))}
           </nav>
           <div className="sidebar-footer">
-            {esLocal && <div className="local-badge" style={{ margin: "0 0 12px" }}>📁 Solo local (sin Google Sheets)</div>}
+            {esLocal && <div className="local-badge u-m-0-0-12"><IcoLocal size={14} />Solo local (sin Google Sheets)</div>}
             <div className="user-chip">
               <div className="avatar" aria-hidden="true">{inicial}</div>
               <div className="grow">
                 <div className="strong truncate">{sesion.nombre}</div>
-                <div className="xsmall" style={{ opacity: .7 }}>Administrador</div>
+                <div className="xsmall u-op-7">Administrador</div>
               </div>
             </div>
             <div className="sidebar-tools">
-              <button className="btn btn-sm btn-on-dark" onClick={onRecargar} title="Actualizar datos" aria-label="Actualizar datos">{cargando ? "⏳" : "🔄"}</button>
-              <button className="btn btn-sm btn-on-dark" onClick={onConfig} title="Configuración" aria-label="Configuración">⚙️</button>
-              <button className="btn btn-sm btn-on-dark" onClick={onCambiarPassword} title="Cambiar contraseña" aria-label="Cambiar contraseña">🔑</button>
+              <button className="btn btn-sm btn-on-dark" onClick={onRecargar} title="Actualizar datos" aria-label="Actualizar datos">{cargando ? <IcoEspera /> : <IcoRecargar />}</button>
+              <button className="btn btn-sm btn-on-dark" onClick={onConfig} title="Configuración" aria-label="Configuración"><IcoConfig /></button>
+              <button className="btn btn-sm btn-on-dark" onClick={onCambiarPassword} title="Cambiar contraseña" aria-label="Cambiar contraseña"><IcoLlave /></button>
             </div>
-            <div style={{ marginTop: 8 }}><SelectorTema tema={tema} onChange={setTema} sobreOscuro compacto /></div>
-            <button className="btn btn-sm btn-on-dark btn-block" style={{ marginTop: 8 }} onClick={onLogout}>Salir</button>
+            <div className="u-mt-8"><SelectorTema tema={tema} onChange={setTema} sobreOscuro compacto /></div>
+            <button className="btn btn-sm btn-on-dark btn-block u-mt-8" onClick={onLogout}>Salir</button>
           </div>
         </aside>
       )}
@@ -120,10 +124,10 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
         {isMobile && (
           <header className="topbar no-print">
             <div className="topbar-title">
-              <div className="topbar-org truncate">{cfg.orgNombre}{esLocal ? " · 📁 Local" : ""}</div>
+              <div className="topbar-org truncate">{cfg.orgNombre}{esLocal ? " · Local" : ""}</div>
               <div className="topbar-section">Panel Administrador</div>
             </div>
-            <button className="btn btn-icon" onClick={onRecargar} aria-label="Actualizar datos">{cargando ? "⏳" : "🔄"}</button>
+            <button className="btn btn-icon" onClick={onRecargar} aria-label="Actualizar datos">{cargando ? <IcoEspera /> : <IcoRecargar />}</button>
           </header>
         )}
 
@@ -137,12 +141,12 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
               const s = SECCIONES.find(x => x.id === id);
               return (
                 <button key={id} onClick={() => ir(id)} aria-current={tab === id ? "page" : undefined}>
-                  <span className="nav-icon" aria-hidden="true">{s.icon}</span>{s.corto}
+                  <span className="nav-icon" aria-hidden="true"><s.Icono size={20} /></span>{s.corto}
                 </button>
               );
             })}
             <button onClick={() => setMasAbierto(true)} aria-current={!NAV_MOVIL.includes(tab) ? "page" : undefined} aria-haspopup="dialog">
-              <span className="nav-icon" aria-hidden="true">☰</span>Más
+              <span className="nav-icon" aria-hidden="true"><IcoMenu size={20} /></span>Más
             </button>
           </nav>
 
@@ -151,7 +155,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
               <div className="sheet-backdrop" onClick={() => setMasAbierto(false)} />
               <div className="sheet" role="dialog" aria-modal="true" aria-label="Más opciones">
                 <div className="sheet-handle" />
-                <div className="user-chip" style={{ padding: "0 4px" }}>
+                <div className="user-chip u-p-0-4">
                   <div className="avatar" aria-hidden="true">{inicial}</div>
                   <div className="grow">
                     <div className="strong truncate">{sesion.nombre}</div>
@@ -164,7 +168,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
                     <div className="sheet-grid">
                       {items.map(s => (
                         <button key={s.id} className="sheet-tile" onClick={() => ir(s.id)} aria-current={tab === s.id ? "page" : undefined}>
-                          <span className="nav-icon" aria-hidden="true">{s.icon}</span>
+                          <span className="nav-icon" aria-hidden="true"><s.Icono size={20} /></span>
                           {s.label}{s.cuenta ? ` (${s.cuenta(datos)})` : ""}
                         </button>
                       ))}
@@ -175,9 +179,9 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
                 <SelectorTema tema={tema} onChange={setTema} />
                 <div className="sheet-section">Cuenta</div>
                 <div className="sheet-list">
-                  <button onClick={() => { setMasAbierto(false); onConfig(); }}><span aria-hidden="true">⚙️</span> Configuración</button>
-                  <button onClick={() => { setMasAbierto(false); onCambiarPassword(); }}><span aria-hidden="true">🔑</span> Cambiar contraseña</button>
-                  <button onClick={onLogout} className="text-danger"><span aria-hidden="true">🚪</span> Cerrar sesión</button>
+                  <button onClick={() => { setMasAbierto(false); onConfig(); }}><IcoConfig /> Configuración</button>
+                  <button onClick={() => { setMasAbierto(false); onCambiarPassword(); }}><IcoLlave /> Cambiar contraseña</button>
+                  <button onClick={onLogout} className="text-danger"><IcoSalir /> Cerrar sesión</button>
                 </div>
               </div>
             </>

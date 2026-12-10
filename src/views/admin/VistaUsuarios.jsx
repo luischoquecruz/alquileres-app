@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Field, Mensaje, PageHeader } from "../../ui.jsx";
+import { IcoCandado, IcoCerrar, IcoEditar, IcoGuardar, IcoMas, IcoPersona } from "../../iconos.jsx";
 
 const vacio = () => ({ nombre: "", email: "", password: "", rol: "inquilino", personaId: "" });
 
@@ -46,7 +47,7 @@ export default function VistaUsuarios({ usuarios, personas, sesion, acciones }) 
   const nombrePersona = id => personas.find(p => String(p.id) === String(id))?.nombre;
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack u-gap-20">
       <PageHeader title="Usuarios" sub={`${usuarios.length} usuario(s) con acceso al sistema`} />
 
       <div className="list">
@@ -55,18 +56,18 @@ export default function VistaUsuarios({ usuarios, personas, sesion, acciones }) 
           const admin = u.rol === "admin";
           return (
             <article key={u.id} className="card list-item">
-              <div className="avatar" style={admin ? { background: "var(--primary)", color: "#fff" } : undefined} aria-hidden="true">{admin ? "🔐" : "👤"}</div>
+              <div className={`avatar ${admin ? "avatar-admin" : ""}`} aria-hidden="true">{admin ? <IcoCandado /> : <IcoPersona />}</div>
               <div className="grow">
-                <div className="item-title">{u.nombre} {yo && <span className="badge" style={{ marginLeft: 4 }}>usted</span>}</div>
+                <div className="item-title">{u.nombre} {yo && <span className="badge u-ml-4">usted</span>}</div>
                 <div className="item-meta truncate">{u.email}</div>
-                <div className="badges" style={{ marginTop: 6 }}>
+                <div className="badges u-mt-6">
                   <span className={`badge ${admin ? "badge-accent" : "badge-pink"}`}>{admin ? "Administrador" : "Inquilino"}</span>
-                  {!admin && nombrePersona(u.personaId) && <span className="badge">👤 {nombrePersona(u.personaId)}</span>}
+                  {!admin && nombrePersona(u.personaId) && <span className="badge"><IcoPersona size={14} />{nombrePersona(u.personaId)}</span>}
                 </div>
               </div>
               <div className="actions">
-                <button className="btn btn-secondary btn-icon btn-sm" onClick={() => editar(u)} aria-label="Editar" title="Editar">✏️</button>
-                {!yo && <button className="btn btn-danger btn-icon btn-sm" onClick={() => eliminar(u)} aria-label="Eliminar" title="Eliminar">✕</button>}
+                <button className="btn btn-secondary btn-icon btn-sm" onClick={() => editar(u)} aria-label={`Editar a ${u.nombre}`} title="Editar"><IcoEditar /></button>
+                {!yo && <button className="btn btn-danger btn-icon btn-sm" onClick={() => eliminar(u)} aria-label={`Eliminar a ${u.nombre}`} title="Eliminar"><IcoCerrar /></button>}
               </div>
             </article>
           );
@@ -74,7 +75,7 @@ export default function VistaUsuarios({ usuarios, personas, sesion, acciones }) 
       </div>
 
       <form id="form-usuario" className="card" onSubmit={guardar}>
-        <div className="card-header card-title">{editando ? "✏️ Editar usuario" : "➕ Nuevo usuario"}</div>
+        <div className="card-header card-title">{editando ? <><IcoEditar />Editar usuario</> : <><IcoMas />Nuevo usuario</>}</div>
         <div className="card-body stack">
           <Mensaje tipo="error">{error}</Mensaje>
           <div className="form-grid">
@@ -100,7 +101,7 @@ export default function VistaUsuarios({ usuarios, personas, sesion, acciones }) 
           </div>
         </div>
         <div className="card-footer row">
-          <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? "Guardando…" : editando ? "💾 Guardar cambios" : "➕ Crear usuario"}</button>
+          <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? "Guardando…" : editando ? <><IcoGuardar />Guardar cambios</> : <><IcoMas />Crear usuario</>}</button>
           {editando && <button type="button" className="btn btn-ghost" onClick={cancelar}>Cancelar</button>}
         </div>
       </form>

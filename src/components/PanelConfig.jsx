@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { CONFIG_DEFAULT } from "../config.js";
 import { Field, Mensaje, Modal } from "../ui.jsx";
+import { IcoCerrar, IcoConfig, IcoEnlace, IcoFormulario, IcoGuardar, IcoInstitucion, IcoPaleta } from "../iconos.jsx";
 
-const TABS = [["identidad", "🏛️ Identidad"], ["colores", "🎨 Colores"], ["formulario", "📝 Formulario"], ["backend", "🔗 Backend"]];
+const TABS = [["identidad", "Identidad", IcoInstitucion], ["colores", "Colores", IcoPaleta], ["formulario", "Formulario", IcoFormulario], ["backend", "Backend", IcoEnlace]];
 
 // Edita un borrador de la configuración; solo se guarda en el backend al pulsar "Guardar".
 export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, onClose }) {
@@ -23,17 +24,18 @@ export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, o
 
   return (
     <Modal ancho={720} onClose={onClose}>
-      <div style={{ display: "flex", flexDirection: "column", maxHeight: "inherit" }}>
-        <div className="row-between" style={{ padding: "16px 20px", borderBottom: "1px solid var(--border-light)" }}>
-          <h2 className="card-title">⚙️ Configuración</h2>
-          <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Cerrar">✕</button>
+      <div className="u-d-flex u-fd-column u-mh-inherit">
+        <div className="row-between u-p-16-20 u-bb-border-light">
+          <h2 className="card-title"><IcoConfig />Configuración</h2>
+          <button className="btn btn-ghost btn-icon btn-sm" onClick={onClose} aria-label="Cerrar"><IcoCerrar /></button>
         </div>
         <div className="tabs" role="tablist">
-          {TABS.map(([id, lbl]) => (
-            <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{lbl}</button>
-          ))}
+          {TABS.map(t => {
+            const [id, lbl, Icono] = t;
+            return <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icono size={16} />{lbl}</button>;
+          })}
         </div>
-        <div style={{ padding: 20, overflowY: "auto", flex: 1 }}>
+        <div className="u-p-20 u-oy-auto u-flex-1">
           {tab === "identidad" && (
             <div className="form-grid">
               {[["orgNombre", "Nombre de la organización"], ["orgSubtitulo", "Subtítulo / sistema"], ["appTitulo", "Título de la app"], ["appSubtitulo", "Descripción debajo del título"]].map(([key, lbl]) => (
@@ -49,16 +51,16 @@ export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, o
                 {[["colorPrimario", "Color primario"], ["colorAcento", "Color de acento"], ["colorFondo", "Fondo (inicio)"], ["colorFondoAlt", "Fondo (fin)"],
                   ["darkColorPrimario", "Modo oscuro: primario"], ["darkColorAcento", "Modo oscuro: acento"], ["darkColorFondo", "Modo oscuro: fondo inicio"], ["darkColorFondoAlt", "Modo oscuro: fondo fin"]].map(([key, lbl]) => (
                   <Field key={key} as="div" label={lbl}>
-                    <div className="row" style={{ flexWrap: "nowrap" }}>
+                    <div className="row u-fx-nowrap">
                       <input type="color" value={draft[key]} onChange={e => set(key, e.target.value)} aria-label={lbl}
-                        style={{ width: 48, height: 44, border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", padding: 3, background: "var(--bg-input)", flexShrink: 0 }} />
+                        className="u-w-48 u-h-44 u-bd-border u-br-8 u-cur-pointer u-p-3 u-bg-bg-input u-shrink-0" />
                       <input className="input input-mono" value={draft[key]} onChange={e => set(key, e.target.value)} aria-label={`${lbl} (hex)`} />
                     </div>
                   </Field>
                 ))}
               </div>
               <div>
-                <div className="label" style={{ marginBottom: 8 }}>Vista previa</div>
+                <div className="label u-mb-8">Vista previa</div>
                 <div className="hero" style={{ background: `linear-gradient(135deg,${draft.colorPrimario},${draft.colorAcento})` }}>
                   <div className="hero-eyebrow">{draft.orgNombre} — {draft.orgSubtitulo}</div>
                   <div className="hero-title">{draft.appTitulo}</div>
@@ -71,9 +73,9 @@ export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, o
               <label className="check"><input type="checkbox" checked={draft.mostrarCampoNotas} onChange={e => set("mostrarCampoNotas", e.target.checked)} /> Mostrar campo Notas / Comprobante</label>
               <label className="check"><input type="checkbox" checked={draft.requiereNotas} onChange={e => set("requiereNotas", e.target.checked)} /> Notas obligatorias</label>
               <label className="check"><input type="checkbox" checked={!!draft.consultaConPin} onChange={e => set("consultaConPin", e.target.checked)} /> Exigir PIN para consultar la deuda en la vista pública</label>
-              <p className="hint" style={{ marginTop: -8 }}>Con esta opción nadie puede ver pagos ni deudas sin el PIN de la persona. Asigne los PIN en <b>Personas</b> antes de activarla.</p>
+              <p className="hint u-mt--8">Con esta opción nadie puede ver pagos ni deudas sin el PIN de la persona. Asigne los PIN en <b>Personas</b> antes de activarla.</p>
               <Field label="Código de país para WhatsApp" hint="Se antepone a los teléfonos locales de los inquilinos (Bolivia: 591)">
-                <input className="input" inputMode="numeric" value={draft.codigoPais ?? ""} onChange={e => set("codigoPais", e.target.value.replace(/\D/g, ""))} style={{ maxWidth: 160 }} />
+                <input className="input u-mw-160" inputMode="numeric" value={draft.codigoPais ?? ""} onChange={e => set("codigoPais", e.target.value.replace(/\D/g, ""))} />
               </Field>
               <Field label="Métodos de pago" hint="Separados por coma">
                 <input className="input" value={draft.metodosPago.join(", ")} onChange={e => set("metodosPago", e.target.value.split(",").map(s => s.trim()).filter(Boolean))} />
@@ -87,14 +89,14 @@ export default function PanelConfig({ config, gasUrl, onGuardar, onCambiarUrl, o
                 <input className="input input-mono" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://script.google.com/macros/s/..." />
               </Field>
               <div>
-                <button className="btn btn-secondary" onClick={() => { onCambiarUrl(url); onClose(); }} disabled={url.trim() === gasUrl}>🔗 Conectar a esta URL</button>
+                <button className="btn btn-secondary" onClick={() => { onCambiarUrl(url); onClose(); }} disabled={url.trim() === gasUrl}><IcoEnlace />Conectar a esta URL</button>
               </div>
             </div>
           )}
         </div>
-        <div className="row-between" style={{ padding: "14px 20px", borderTop: "1px solid var(--border-light)", background: "var(--bg-muted)" }}>
+        <div className="row-between u-p-14-20 u-bt-border-light u-bg-bg-muted">
           <button className="btn btn-ghost text-danger" onClick={() => setDraft({ ...CONFIG_DEFAULT })}>Restaurar valores</button>
-          <button className="btn btn-primary" onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : "💾 Guardar y cerrar"}</button>
+          <button className="btn btn-primary" onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : <><IcoGuardar />Guardar y cerrar</>}</button>
         </div>
       </div>
     </Modal>

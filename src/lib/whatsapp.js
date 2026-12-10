@@ -65,6 +65,15 @@ export const textoCobroLiquidacion = ({ cfg, periodo, nombre, detalles, total, s
   firma(cfg),
 );
 
+// Recordatorio amable de un saldo pendiente (Cobro rápido).
+export const textoRecordatorioDeuda = ({ cfg, nombre, mes, anio, saldo }) => lineas(
+  `Hola ${nombre} 👋`,
+  `Le recordamos que tiene un saldo pendiente de *${bs(saldo)}* correspondiente a *${mes} ${anio}*.`,
+  "Si ya realizó el pago, por favor ignore este mensaje. ¡Gracias!",
+  "",
+  firma(cfg),
+);
+
 export const textoResumenLiquidacion = ({ cfg, d }) => lineas(
   `📄 *Liquidación ${d.label}*`,
   "",

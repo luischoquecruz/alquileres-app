@@ -10,6 +10,7 @@ const CODIGO_MS = 15 * 60 * 1000;
 const MAX_SOLICITUDES_HORA = 3;
 const VENTANA_DUPLICADO_MS = 120 * 1000;
 const CAMPOS_PAGO_PUBLICOS = ["id", "personaId", "inquilino", "periodoMes", "periodoAnio", "estado", "total"];
+const MAX_REGISTRO = 2000;
 const MENSAJE_RECUPERACION = "Si el usuario existe y tiene un email registrado, le enviamos un código de 6 dígitos válido por 15 minutos.";
 
 const sha256 = async txt => {
@@ -26,6 +27,8 @@ const verificarPassword = async (pw, guardada) => {
 const esVerdadero = v => v === true || String(v).toUpperCase() === "TRUE";
 const soloCampos = (obj, campos) => Object.fromEntries(campos.filter(c => obj[c] !== undefined).map(c => [c, obj[c]]));
 const sinPin = ({ pin, ...p }) => ({ ...p, tienePin: !!pin });
+const esAnulado = p => p.estado === "Anulado";
+const fmtBs = n => "Bs " + (Math.round((Number(n) || 0) * 10) / 10).toFixed(1).replace(".", ",");
 
 // Importa los datos que guardaban versiones anteriores de la app en claves sueltas.
 const migrarClavesAntiguas = () => ({
@@ -64,9 +67,35 @@ export function crearBackendLocal() {
     id: u.id, nombre: u.nombre, email: u.email, rol: u.rol === "admin" ? "admin" : "inquilino",
     personaId: u.personaId || null, debeCambiarPassword: !!debeCambiar,
   });
-  const actualizarSesionesDe = (idUsuario, cambios) => {
-    for (const [t, s] of sesiones) if (String(s.id) === String(idUsuario)) sesiones.set(t, { ...s, ...cambios });
-    persistirSesiones();
+  // Versión de sesión por usuario (equivale a PropertiesService "sesver_<id>"): al subirla, las sesiones viejas dejan de valer.
+  const versionDe = (db, id) => Number(db.sesver?.[String(id)]) || 0;
+  const subirVersion = (db, id) => {
+    db.sesver = db.sesver || {};
+    db.sesver[String(id)] = versionDe(db, id) + 1;
+    return db.sesver[String(id)];
+  };
+  // Registro de cambios (hoja "Registro"): nunca guarda contraseñas, PIN, hashes ni tokens.
+  const registrar = (db, usuario, accion, detalle) => {
+    db.registro = db.registro || [];
+    db.registro.push({ fecha: new Date().toISOString(), usuario: usuario || "", accion, detalle: String(detalle || "") });
+    if (db.registro.length > MAX_REGISTRO) db.registro = db.registro.slice(-MAX_REGISTRO);
+  };
+  const nombrePersona = (db, id) => db.personas.find(p => String(p.id) === String(id))?.nombre || String(id ?? "");
+  const describirPago = p => `Pago ${p.id} de ${p.inquilino || ""}, ${p.periodoMes || ""} ${p.periodoAnio || ""}, ${fmtBs(p.total)}`;
+  const describir = (db, action, body) => {
+    switch (action) {
+      case "saveConfig": return "Configuración actualizada";
+      case "upsertPersona": return `Persona ${body.persona?.nombre || body.persona?.id || ""}`;
+      case "deletePersona": return `Persona ${nombrePersona(db, body.id)} (id ${body.id})`;
+      case "setPin": return `PIN de ${nombrePersona(db, body.personaId)} ${body.pin ? "asignado" : "quitado"}`;
+      case "upsertServicio": return `Servicio ${body.servicio?.label || body.servicio?.id || ""}`;
+      case "deleteServicio": return `Servicio ${body.id}`;
+      case "setTarifa": return `Tarifas ${body.clave}${body.datos == null ? " eliminadas" : ""}`;
+      case "setLiquidacion": return `Liquidación ${body.clave}${body.datos == null ? " eliminada" : ""}`;
+      case "upsertUsuario": return `Usuario ${body.usuario?.nombre || ""} (${body.usuario?.email || ""})${body.usuario?.password ? ", contraseña asignada" : ""}`;
+      case "deleteUsuario": return `Usuario ${body.id}`;
+      default: return "";
+    }
   };
 
   const handle = async body => {
@@ -74,7 +103,13 @@ export function crearBackendLocal() {
     db.usuarios = db.usuarios || [];
     db.pagos = db.pagos || [];
     db.personas = db.personas || [];
-    const ses = body.token ? sesiones.get(body.token) || null : null;
+    let ses = body.token ? sesiones.get(body.token) || null : null;
+    if (ses && (Number(ses.ver) || 0) !== versionDe(db, ses.id)) {
+      // Sesión de una contraseña anterior (o de un usuario eliminado): ya no vale
+      sesiones.delete(body.token);
+      persistirSesiones();
+      ses = null;
+    }
     const { action } = body;
     const conPin = !!db.config?.consultaConPin;
 
@@ -87,9 +122,10 @@ export function crearBackendLocal() {
         data.usuarios = db.usuarios.map(({ password: _p, ...u }) => u);
       } else {
         data.personas = db.personas.map(p => { const { pin: _pin, telefono: _t, email: _e, notas: _n, ...r } = p; return r; });
-        const publicos = db.pagos.map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
+        const vigentes = db.pagos.filter(p => !esAnulado(p));
+        const publicos = vigentes.map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
         if (rol === "inquilino") {
-          const propios = db.pagos.filter(p => String(p.personaId) === String(ses.personaId));
+          const propios = vigentes.filter(p => String(p.personaId) === String(ses.personaId));
           const ids = new Set(propios.map(p => String(p.id)));
           data.pagos = conPin ? propios : publicos.filter(p => !ids.has(String(p.id))).concat(propios);
         } else {
@@ -119,7 +155,7 @@ export function crearBackendLocal() {
       if (eraTextoPlano) { u.password = await hashPassword(password); u.debeCambiar = true; }
       const debeCambiar = password === PASSWORD_DEFECTO || eraTextoPlano || esVerdadero(u.debeCambiar);
       guardar(db);
-      const sesion = sesionDe(u, debeCambiar);
+      const sesion = { ...sesionDe(u, debeCambiar), ver: versionDe(db, u.id) };
       const token = crypto.randomUUID();
       sesiones.set(token, sesion);
       persistirSesiones();
@@ -160,11 +196,12 @@ export function crearBackendLocal() {
       if (nueva === PASSWORD_DEFECTO) return error("Elija una contraseña distinta a la contraseña por defecto", "VALIDACION");
       u.password = await hashPassword(nueva);
       u.debeCambiar = false;
+      subirVersion(db, u.id); // cierra las sesiones abiertas con la contraseña anterior
+      registrar(db, u.nombre, "confirmarRecuperacion", `Contraseña de ${u.nombre} recuperada con código`);
       guardar(db);
       cache.delete("rec_" + u.id);
       cache.delete("fail_" + String(u.email || "").trim().toLowerCase());
       cache.delete("fail_" + String(u.nombre || "").trim().toLowerCase());
-      actualizarSesionesDe(u.id, { debeCambiarPassword: false });
       return { ok: true };
     }
 
@@ -181,7 +218,7 @@ export function crearBackendLocal() {
         }
         cache.delete(clave);
       }
-      const pagos = db.pagos.filter(p => String(p.personaId) === String(persona.id)).map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
+      const pagos = db.pagos.filter(p => String(p.personaId) === String(persona.id) && !esAnulado(p)).map(p => soloCampos(p, CAMPOS_PAGO_PUBLICOS));
       return { ok: true, pagos };
     }
 
@@ -195,14 +232,25 @@ export function crearBackendLocal() {
       if (!(await verificarPassword(String(body.actual || ""), u.password))) return error("La contraseña actual no es correcta", "AUTH");
       u.password = await hashPassword(body.nueva);
       u.debeCambiar = false;
+      // Las demás sesiones de este usuario quedan inválidas; la que hizo el cambio sigue con la versión nueva
+      const ver = subirVersion(db, u.id);
+      registrar(db, ses.nombre, "changePassword", `Contraseña de ${u.nombre} cambiada`);
       guardar(db);
-      actualizarSesionesDe(u.id, { debeCambiarPassword: false });
-      return { ok: true, sesion: sesiones.get(body.token) };
+      const sesion = { ...ses, debeCambiarPassword: false, ver };
+      sesiones.set(body.token, sesion);
+      persistirSesiones();
+      return { ok: true, sesion };
     }
 
     if (ses.rol !== "admin") return error("Permiso denegado", "PERMISO");
     if (ses.debeCambiarPassword) return error("Debe cambiar su contraseña antes de continuar", "CAMBIAR_PASSWORD");
 
+    if (action === "getRegistro") {
+      const limite = Math.min(Math.max(parseInt(body.limite, 10) || 200, 1), 1000);
+      return { ok: true, registro: (db.registro || []).slice(-limite).reverse() };
+    }
+
+    let detalle = describir(db, action, body);
     switch (action) {
       case "saveConfig": db.config = body.config; break;
       case "createPago": {
@@ -217,10 +265,35 @@ export function crearBackendLocal() {
         const ultimo = db.pagos.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0);
         const nuevo = { ...p.montos, ...p, id: Math.max(ahora, ultimo + 1), creadoEn: new Date(ahora).toISOString(), estado: p.estado || "Pagado" };
         db.pagos.push(nuevo);
+        registrar(db, ses.nombre, "createPago", describirPago(nuevo));
         guardar(db);
         return { ok: true, id: nuevo.id, creadoEn: nuevo.creadoEn };
       }
-      case "deletePago": db.pagos = quitar(db.pagos, body.id); break;
+      case "deletePago": // compatibilidad: ya no se borran pagos, se anulan
+      case "anularPago": {
+        const pago = db.pagos.find(x => String(x.id) === String(body.id));
+        if (!pago) return error("Pago no encontrado", "VALIDACION");
+        if (esAnulado(pago)) return error("El pago ya está anulado", "VALIDACION");
+        pago.estado = "Anulado";
+        pago.anuladoPor = ses.nombre || "";
+        pago.anuladoEn = new Date().toISOString();
+        pago.motivoAnulacion = String(body.motivo || "").trim().slice(0, 200);
+        registrar(db, ses.nombre, "anularPago", describirPago(pago) + (pago.motivoAnulacion ? `. Motivo: ${pago.motivoAnulacion}` : ""));
+        guardar(db);
+        return { ok: true, pago: soloCampos(pago, ["id", "estado", "anuladoPor", "anuladoEn", "motivoAnulacion"]) };
+      }
+      case "restaurarPago": {
+        const pago = db.pagos.find(x => String(x.id) === String(body.id));
+        if (!pago) return error("Pago no encontrado", "VALIDACION");
+        if (!esAnulado(pago)) return error("El pago no está anulado", "VALIDACION");
+        pago.estado = "Pagado";
+        pago.anuladoPor = "";
+        pago.anuladoEn = "";
+        pago.motivoAnulacion = "";
+        registrar(db, ses.nombre, "restaurarPago", describirPago(pago));
+        guardar(db);
+        return { ok: true, pago: soloCampos(pago, ["id", "estado", "anuladoPor", "anuladoEn", "motivoAnulacion"]) };
+      }
       case "upsertPersona": {
         const anterior = db.personas.find(x => String(x.id) === String(body.persona?.id));
         const { pin: _pin, tienePin: _t, ...persona } = body.persona || {};
@@ -257,6 +330,8 @@ export function crearBackendLocal() {
         const password = u.password ? await hashPassword(u.password) : existente.password;
         // Contraseña puesta por el admin a otra persona = temporal: se pide cambiarla al entrar
         const debeCambiar = u.password ? !propio : !!existente?.debeCambiar;
+        // Contraseña puesta por el admin a otra persona: sus sesiones abiertas se cierran
+        if (u.password && !propio && existente) subirVersion(db, u.id);
         upsert(db.usuarios, {
           id: u.id, nombre: String(u.nombre).trim(), email: String(u.email).trim(), password,
           rol: u.rol === "admin" ? "admin" : "inquilino", personaId: u.personaId || null, debeCambiar,
@@ -268,10 +343,13 @@ export function crearBackendLocal() {
         const u = db.usuarios.find(x => String(x.id) === String(body.id));
         if (u?.rol === "admin" && db.usuarios.filter(x => x.rol === "admin").length <= 1) return error("Debe quedar al menos un administrador", "VALIDACION");
         db.usuarios = quitar(db.usuarios, body.id);
+        subirVersion(db, body.id);
+        detalle = `Usuario ${u?.nombre || body.id} eliminado`;
         break;
       }
       default: return error("Acción desconocida: " + action, "ERROR");
     }
+    registrar(db, ses.nombre, action, detalle);
     guardar(db);
     return { ok: true };
   };
