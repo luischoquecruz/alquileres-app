@@ -190,6 +190,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
 
           <div className="stack-sm">
             <div className="label">Servicios del período</div>
+            <div className="liq-servicios">
             {servicios.map(s => {
               const liq = borrador.servicios[s.id];
               const tf = totalFactorServicio(s, borrador, personas);
@@ -219,6 +220,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                 </div>
               );
             })}
+            </div>
           </div>
 
           {(participantes.length > 0 || noParticipan.length > 0) && (
