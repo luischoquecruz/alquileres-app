@@ -85,7 +85,9 @@ export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando
 
         <Mensaje tipo="error">{errorCarga && `No se pudieron cargar los datos: ${errorCarga}`}</Mensaje>
 
-        <div className="card card-body stack">
+        {/* En pantallas anchas: selección a la izquierda y detalle a la derecha (index.css .publica-grid) */}
+        <div className="card card-body publica-grid">
+          <div className="stack publica-col-sel">
           <Field as="div" label="Inquilino">
             <BuscadorPersonas personas={activas} value={form.personaId} onChange={p => { setForm(prev => ({ ...prev, personaId: String(p.id), inquilino: p.nombre })); setErrorPin(""); }}
               placeholder={cargando && personas.length === 0 ? "Cargando…" : "Busque su nombre"} />
@@ -111,6 +113,9 @@ export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando
           {!liqPeriodo && !cargando && (
             <Mensaje tipo="warn">No hay liquidación para {form.periodoMes} {form.periodoAnio}. Elija uno de los períodos disponibles o consulte al administrador.</Mensaje>
           )}
+          </div>
+
+          <div className="stack publica-col-det">
 
           {listo && liqPeriodo && <DetalleMontos liqPeriodo={liqPeriodo} periodoLabel={`${form.periodoMes} ${form.periodoAnio}`} calculo={calculo} />}
 
@@ -158,6 +163,7 @@ export default function VistaPublica({ cfg, datos, esLocal, errorCarga, cargando
           )}
 
           {listo && <p className="xsmall muted u-t-center">Los pagos los registra el administrador.</p>}
+          </div>
         </div>
 
         <footer className="public-footer">
