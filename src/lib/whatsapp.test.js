@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { numeroWhatsApp, enlaceWhatsApp, textoCobroLiquidacion, textoEstadoCuenta, textoInformeFinanciero, textoResumenPersonas, textoRecordatorioDeuda } from "./whatsapp.js";
+import { numeroWhatsApp, enlaceWhatsApp, textoCobroLiquidacion, textoRecibo, textoEstadoCuenta, textoInformeFinanciero, textoResumenPersonas, textoRecordatorioDeuda } from "./whatsapp.js";
 
 const cfg = { orgNombre: "EGI", orgSubtitulo: "Alquileres" };
 const agua = { id: "agua", label: "Agua", icon: "💧" };
@@ -21,12 +21,36 @@ describe("numeroWhatsApp", () => {
 });
 
 describe("mensajes", () => {
-  it("cobro de liquidación lista solo servicios con monto", () => {
-    const t = textoCobroLiquidacion({ cfg, periodo: "Octubre 2026", nombre: "Ana", detalles: { agua: 23.6, luz: 0 }, total: 23.6, servicios: [agua, luz] });
+  // Las líneas de montos van en un bloque monoespaciado y miden lo mismo, para que se vean alineadas.
+  const bloqueDe = t => t.match(/```([\s\S]*?)```/)[1].split("\n");
+
+  it("cobro de liquidación: saludo, solo servicios con monto, alineados y con total", () => {
+    const t = textoCobroLiquidacion({ cfg, periodo: "Octubre 2026", nombre: "Ana", detalles: { agua: 23.6, luz: 0 }, total: 23.6, servicios: [agua, luz], enlace: "https://app.ejemplo" });
+    expect(t).toContain("Hola, *Ana*");
     expect(t).toContain("*Octubre 2026*");
-    expect(t).toContain("💧 Agua: Bs.- 23,6");
+    expect(bloqueDe(t)).toEqual([expect.stringMatching(/^Agua \.+ Bs\.- 23,6$/)]);
     expect(t).not.toContain("Luz");
     expect(t).toContain("*Total a pagar: Bs.- 23,6*");
+    expect(t).toContain("https://app.ejemplo");
+    expect(t).not.toMatch(/\n{3,}/);
+  });
+
+  it("los montos de un bloque miden lo mismo y las etiquetas largas se recortan", () => {
+    const largo = { id: "x", label: "Servicio con un nombre larguísimo de verdad", icon: "📋" };
+    const t = textoCobroLiquidacion({ cfg, periodo: "Oct 2026", nombre: "Ana", detalles: { agua: 5, x: 12345.6 }, total: 12350.6, servicios: [agua, largo] });
+    const filas = bloqueDe(t);
+    expect(new Set(filas.map(f => f.length)).size).toBe(1);
+    expect(filas[1]).toContain("…");
+    expect(filas.join("")).not.toMatch(/\p{Extended_Pictographic}/u); // sin emojis dentro del bloque
+  });
+
+  it("recibo: número corto, datos del pago, cambio y saldo de un pago parcial", () => {
+    const t = textoRecibo({ cfg, servicios: [agua], pago: { id: 1796913708123, inquilino: "Ana", periodoMes: "Octubre", periodoAnio: 2026, fecha: "2026-10-05", metodo: "Efectivo", montos: { agua: 20 }, total: 20, montoRecibido: 50, cambio: 30, saldoRestante: 3.6 } });
+    expect(t).toContain("N.º 708123");
+    expect(t).toContain("Inquilino: *Ana*");
+    expect(t).toContain("*Total pagado: Bs.- 20,0*");
+    expect(t).toContain("Cambio: Bs.- 30,0");
+    expect(t).toContain("saldo pendiente: *Bs.- 3,6*");
   });
 
   it("estado de cuenta suma solo saldos pendientes", () => {
@@ -49,18 +73,20 @@ describe("mensajes", () => {
     ];
     const t = textoResumenPersonas({ cfg, filas, soloDeuda: true });
     expect(t).toContain("solo deudas");
-    expect(t).toContain("• Ana: *Bs.- 12,0* (Oct 2026)");
-    expect(t).toContain("• Beto: ✅ Al día");
-    expect(t).toContain("*Deuda total: Bs.- 12,0* · 1 con deuda de 2");
+    expect(t).toContain("⏳ Ana: *Bs.- 12,0* (Oct 2026)");
+    expect(t).toContain("✅ Beto: al día");
+    expect(t).toContain("*Deuda total: Bs.- 12,0*");
+    expect(t).toContain("1 con deuda de 2");
   });
 });
 
 describe("textoRecordatorioDeuda", () => {
-  it("menciona a la persona, el período y el saldo con formato boliviano", () => {
+  it("menciona a la persona, el período, el saldo con formato boliviano y firma", () => {
     const t = textoRecordatorioDeuda({ cfg, nombre: "Marina", mes: "Noviembre", anio: 2026, saldo: 1250.5 });
-    expect(t).toContain("Hola Marina");
+    expect(t).toContain("Hola, *Marina*");
     expect(t).toContain("*Bs.- 1.250,5*");
     expect(t).toContain("*Noviembre 2026*");
-    expect(t).toContain("_EGI — Alquileres_");
+    expect(t).toContain("*EGI*");
+    expect(t).toContain("_Alquileres_");
   });
 });
