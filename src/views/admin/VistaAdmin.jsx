@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useMobile } from "../../hooks/useMobile.js";
 import PagoNuevo from "./PagoNuevo.jsx";
+import CobroRapido from "./CobroRapido.jsx";
 import Historial from "./Historial.jsx";
 import InformeFinanciero from "./InformeFinanciero.jsx";
 import ResumenPersona from "./ResumenPersona.jsx";
@@ -15,7 +16,8 @@ import { SelectorTema } from "../../ui.jsx";
 // Secciones agrupadas; `corto` se usa en la navegación inferior del celular.
 const GRUPOS = [
   ["Operación", [
-    { id: "nuevo-pago", label: "Registrar Pago", corto: "Cobrar", icon: "💳" },
+    { id: "cobro-rapido", label: "Cobro rápido", corto: "Cobro", icon: "☑️" },
+    { id: "nuevo-pago", label: "Registrar Pago", corto: "Registrar", icon: "💳" },
     { id: "historial", label: "Historial", corto: "Historial", icon: "📋", cuenta: d => d.pagos.length },
     { id: "liquidaciones", label: "Liquidaciones", corto: "Liquidar", icon: "📄" },
     { id: "tarifas", label: "Tarifas", corto: "Tarifas", icon: "💰" },
@@ -31,7 +33,7 @@ const GRUPOS = [
   ]],
 ];
 const SECCIONES = GRUPOS.flatMap(([, items]) => items);
-const NAV_MOVIL = ["nuevo-pago", "historial", "liquidaciones", "personas"];
+const NAV_MOVIL = ["cobro-rapido", "nuevo-pago", "historial", "liquidaciones"];
 
 const nombreAccesible = (s, datos) => `${s.icon} ${s.label}${s.cuenta ? ` (${s.cuenta(datos)})` : ""}`;
 
@@ -58,6 +60,7 @@ export default function VistaAdmin({ cfg, datos, acciones, sesion, cargando, esL
 
   const comunes = { cfg, acciones, notificar };
   const contenido = {
+    "cobro-rapido": () => <CobroRapido {...comunes} datos={datos} />,
     "nuevo-pago": () => <PagoNuevo {...comunes} datos={datos} />,
     historial: () => <Historial {...comunes} pagos={pagos} personas={personas} filtrados={filtrados} filtros={filtros} setFiltros={setFiltros} servicios={servicios} cargando={cargando} esLocal={esLocal} />,
     informe: () => <InformeFinanciero cfg={cfg} notificar={notificar} filtrados={filtrados} filtros={filtros} setFiltros={setFiltros} servicios={servicios} />,

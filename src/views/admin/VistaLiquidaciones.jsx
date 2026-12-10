@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { SEReparto, serviciosDeLiq, totalesPorPersona, totalFactorServicio, montoPagado, personasDeLiquidacion } from "../../lib/calculos.js";
+import { SEReparto, serviciosDeLiq, totalesPorPersona, totalFactorServicio, montoPagado, personasDeLiquidacion, getPersonasSnapshot } from "../../lib/calculos.js";
 import { mesActual, anioActual, periodoKey, periodoDeKey, fmtMoney, fmtNum, fmtPrecio } from "../../lib/format.js";
 import { BotonWhatsApp, Mensaje, PageHeader, PeriodoSelector, Vacio } from "../../ui.jsx";
 import { compartirWhatsApp, textoCobroLiquidacion, textoResumenLiquidacion } from "../../lib/whatsapp.js";
@@ -14,12 +14,27 @@ const REPARTOS = [
 const unidadFactor = r => (r === SEReparto.HABITACIONES ? "hab" : "pers");
 const round2 = n => Math.round(n * 100) / 100;
 
+const entero = v => Math.max(1, parseInt(v, 10) || 1);
+
+// Habitaciones/personas de cada inquilino tal como están hoy en Personas.
+const factoresActuales = activas =>
+  Object.fromEntries(activas.map(p => [String(p.id), { habitaciones: entero(p.habitaciones), personas: entero(p.personas) }]));
+
+// Borrador editable de un período: lo guardado (con sus propios factores) o, si no existe, los datos actuales.
+// Las liquidaciones antiguas sin `factores` toman los datos actuales, como antes.
+const borradorDePeriodo = (liq, activas) => {
+  const base = liq ? structuredClone(liq) : { servicios: {}, inquilinos: {} };
+  if (!base.factores || Object.keys(base.factores).length === 0) base.factores = factoresActuales(activas);
+  return base;
+};
+
 // Construye la liquidación a guardar a partir del borrador y las tarifas del período.
-const construirLiquidacion = (edit, servicios, tarifasPeriodo, activas) => {
+// Usa los factores del borrador (propios de este período), nunca los datos actuales de Personas.
+const construirLiquidacion = (edit, servicios, tarifasPeriodo, personas) => {
   const srvEdit = serviciosDeLiq(edit);
   const data = { servicios: {}, inquilinos: edit?.inquilinos || {}, factores: {} };
-  activas.forEach(p => {
-    data.factores[String(p.id)] = { habitaciones: Number(p.habitaciones) || 1, personas: Number(p.personas) || 1 };
+  Object.entries(edit?.factores || {}).forEach(([id, f]) => {
+    data.factores[id] = { habitaciones: entero(f?.habitaciones), personas: entero(f?.personas) };
   });
   servicios.forEach(s => {
     const liq = { ...(srvEdit[s.id] || {}), totalFactura: Number(tarifasPeriodo[s.id]) || 0 };
@@ -28,8 +43,9 @@ const construirLiquidacion = (edit, servicios, tarifasPeriodo, activas) => {
     if (consumo) liq.consumoTotal = consumo; else delete liq.consumoTotal;
     data.servicios[s.id] = liq;
   });
+  const participantes = getPersonasSnapshot(data, personas);
   servicios.forEach(s => {
-    const tf = totalFactorServicio(s, data, activas);
+    const tf = totalFactorServicio(s, data, participantes);
     if (tf) data.servicios[s.id].valorPorFactor = round2(data.servicios[s.id].totalFactura / tf);
     else delete data.servicios[s.id].valorPorFactor;
   });
@@ -43,18 +59,45 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
   const key = periodoKey(mes, anio);
   const liqActual = liquidaciones[key] || null;
   const tarifasPeriodo = useMemo(() => tarifas[key] || {}, [tarifas, key]);
-  const [edit, setEdit] = useState(() => (liqActual ? structuredClone(liqActual) : null));
+  const [edit, setEdit] = useState(() => borradorDePeriodo(liqActual, activas));
   const [origen, setOrigen] = useState({ key, liqActual });
   const [msg, setMsg] = useState("");
   const [expandKey, setExpandKey] = useState(null);
 
-  if (origen.key !== key || origen.liqActual !== liqActual) {
+  // Recarga el borrador al cambiar de período o al llegar datos nuevos; también cuando las personas
+  // cargan después que la pantalla (el borrador quedó sin participantes).
+  const sinParticipantes = Object.keys(edit?.factores || {}).length === 0 && activas.length > 0;
+  if (origen.key !== key || origen.liqActual !== liqActual || sinParticipantes) {
     setOrigen({ key, liqActual });
-    setEdit(liqActual ? structuredClone(liqActual) : null);
+    setEdit(borradorDePeriodo(liqActual, activas));
   }
 
-  const borrador = useMemo(() => construirLiquidacion(edit, servicios, tarifasPeriodo, activas), [edit, servicios, tarifasPeriodo, activas]);
+  const borrador = useMemo(() => construirLiquidacion(edit, servicios, tarifasPeriodo, personas), [edit, servicios, tarifasPeriodo, personas]);
   const inquilinosEdit = edit?.inquilinos || {};
+  // Quienes participan en este período, con sus datos (aunque hoy estén inactivos o eliminados)
+  const participantes = useMemo(() => Object.keys(edit?.factores || {}).map(id =>
+    personas.find(p => String(p.id) === id) || { id, nombre: "(persona eliminada)" }), [edit, personas]);
+  const noParticipan = activas.filter(p => !Object.prototype.hasOwnProperty.call(edit?.factores || {}, String(p.id)));
+  const factoresCambiados = participantes.some(p => {
+    const f = edit.factores[String(p.id)];
+    const a = activas.find(x => String(x.id) === String(p.id));
+    return a && (entero(f.habitaciones) !== entero(a.habitaciones) || entero(f.personas) !== entero(a.personas));
+  }) || noParticipan.length > 0;
+
+  const setFactor = (pid, campo, valor) => setEdit(prev => ({
+    ...prev, factores: { ...prev.factores, [pid]: { ...prev.factores[pid], [campo]: valor } },
+  }));
+  const agregarParticipante = p => setEdit(prev => ({
+    ...prev, factores: { ...prev.factores, [String(p.id)]: { habitaciones: entero(p.habitaciones), personas: entero(p.personas) } },
+  }));
+  const quitarParticipante = pid => setEdit(prev => {
+    const factores = { ...prev.factores };
+    const inquilinos = { ...(prev.inquilinos || {}) };
+    delete factores[pid];
+    delete inquilinos[pid];
+    return { ...prev, factores, inquilinos };
+  });
+  const usarDatosActuales = () => setEdit(prev => ({ ...prev, factores: factoresActuales(activas) }));
   const sinTarifas = !servicios.some(s => Number(tarifasPeriodo[s.id]) > 0);
 
   const cambiarPeriodo = (m, a) => { setMes(m); setAnio(Number(a)); };
@@ -79,10 +122,10 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
   const toggleServicioInquilino = (pid, sid) =>
     setAsignados(pid, lista => (lista.includes(sid) ? lista.filter(x => x !== sid) : [...lista, sid]));
 
-  const todosTienen = sid => activas.length > 0 && activas.every(p => (inquilinosEdit[String(p.id)]?.servicios || []).includes(sid));
+  const todosTienen = sid => participantes.length > 0 && participantes.every(p => (inquilinosEdit[String(p.id)]?.servicios || []).includes(sid));
   const toggleAllServicio = sid => {
     const todos = todosTienen(sid);
-    activas.forEach(p => setAsignados(String(p.id), lista =>
+    participantes.forEach(p => setAsignados(String(p.id), lista =>
       todos ? lista.filter(x => x !== sid) : (lista.includes(sid) ? lista : [...lista, sid])));
   };
 
@@ -90,6 +133,11 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
     const conTarifa = servicios.filter(s => Number(tarifasPeriodo[s.id]) > 0);
     if (conTarifa.length === 0) {
       setMsg(`⚠️ Primero cargue las tarifas de ${mes} ${anio} en la sección Tarifas`);
+      setTimeout(() => setMsg(""), 5000);
+      return;
+    }
+    if (participantes.length === 0) {
+      setMsg("⚠️ Agregue al menos un inquilino al período");
       setTimeout(() => setMsg(""), 5000);
       return;
     }
@@ -143,7 +191,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
             <div className="label">Servicios del período</div>
             {servicios.map(s => {
               const liq = borrador.servicios[s.id];
-              const tf = totalFactorServicio(s, borrador, activas);
+              const tf = totalFactorServicio(s, borrador, personas);
               const precio = tf ? round2(liq.totalFactura / tf) : 0;
               const porUnidad = liq.reparto === SEReparto.UNIDAD;
               const u = unidadFactor(liq.reparto);
@@ -172,11 +220,18 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
             })}
           </div>
 
-          {activas.length > 0 && (
+          {(participantes.length > 0 || noParticipan.length > 0) && (
             <div className="stack-sm">
-              <div>
-                <div className="label">👥 Asignación de servicios por inquilino</div>
-                <div className="hint">Un inquilino <b>sin ninguna marca</b> participa de todos los servicios.</div>
+              <div className="row-between" style={{ alignItems: "flex-start" }}>
+                <div>
+                  <div className="label">👥 Inquilinos de {mes} {anio}</div>
+                  <div className="hint">Habitaciones y personas <b>de este período</b> (no cambian los datos de Personas ni otros meses). Un inquilino <b>sin ninguna marca</b> participa de todos los servicios.</div>
+                </div>
+                {factoresCambiados && activas.length > 0 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={usarDatosActuales} title="Reemplaza habitaciones, personas y participantes de este período por los datos actuales de Personas">
+                    ↺ Usar datos actuales
+                  </button>
+                )}
               </div>
               <div className="card" style={{ boxShadow: "none" }}>
                 <div className="assign-row" style={{ background: "var(--bg-muted)", borderRadius: "var(--radius) var(--radius) 0 0" }}>
@@ -189,18 +244,34 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                     ))}
                   </div>
                 </div>
-                {activas.map(p => {
-                  const asignados = inquilinosEdit[String(p.id)]?.servicios || [];
+                {participantes.map(p => {
+                  const pid = String(p.id);
+                  const asignados = inquilinosEdit[pid]?.servicios || [];
+                  const f = edit.factores[pid] || {};
                   return (
-                    <div key={p.id} className="assign-row" style={{ flexWrap: "wrap" }}>
-                      <div className="grow" style={{ minWidth: 140 }}>
-                        <div className="strong">{p.nombre}{asignados.length === 0 && <span className="xsmall muted" style={{ fontWeight: 400, marginLeft: 6 }}>(todos)</span>}</div>
-                        <div className="xsmall muted">🏠 {p.habitaciones || 1} hab · 👥 {p.personas || 1} pers</div>
+                    <div key={pid} className="assign-row" style={{ flexWrap: "wrap" }}>
+                      <div className="grow" style={{ minWidth: 180 }}>
+                        <div className="strong">
+                          {p.nombre}
+                          {p.activo === false && <span className="xsmall muted" style={{ fontWeight: 400 }}> · inactivo</span>}
+                          {asignados.length === 0 && <span className="xsmall muted" style={{ fontWeight: 400, marginLeft: 6 }}>(todos)</span>}
+                        </div>
+                        <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                          <label className="xsmall muted row" style={{ gap: 4 }}>🏠
+                            <input className="input input-num" style={{ width: 64, padding: "4px 8px", minHeight: 32 }} type="number" inputMode="numeric" min="1" step="1"
+                              aria-label={`Habitaciones de ${p.nombre} en ${mes} ${anio}`} value={f.habitaciones ?? ""} onChange={e => setFactor(pid, "habitaciones", e.target.value)} /> hab
+                          </label>
+                          <label className="xsmall muted row" style={{ gap: 4 }}>👥
+                            <input className="input input-num" style={{ width: 64, padding: "4px 8px", minHeight: 32 }} type="number" inputMode="numeric" min="1" step="1"
+                              aria-label={`Personas de ${p.nombre} en ${mes} ${anio}`} value={f.personas ?? ""} onChange={e => setFactor(pid, "personas", e.target.value)} /> pers
+                          </label>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => quitarParticipante(pid)} aria-label={`Quitar a ${p.nombre} de ${mes} ${anio}`}>Quitar</button>
+                        </div>
                       </div>
                       <div className="row" style={{ justifyContent: "flex-end" }}>
                         {servicios.map(s => (
                           <label key={s.id} className="toggle-pill">
-                            <input type="checkbox" aria-label={`${s.label} para ${p.nombre}`} checked={asignados.includes(s.id)} onChange={() => toggleServicioInquilino(String(p.id), s.id)} />
+                            <input type="checkbox" aria-label={`${s.label} para ${p.nombre}`} checked={asignados.includes(s.id)} onChange={() => toggleServicioInquilino(pid, s.id)} />
                             <span aria-hidden="true">{s.icon}</span><span className="only-desktop" aria-hidden="true">{s.label}</span>
                           </label>
                         ))}
@@ -209,6 +280,14 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
                   );
                 })}
               </div>
+              {noParticipan.length > 0 && (
+                <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  <span className="xsmall muted">No participan en {mes} {anio}:</span>
+                  {noParticipan.map(p => (
+                    <button key={p.id} type="button" className="btn btn-secondary btn-sm" onClick={() => agregarParticipante(p)}>+ {p.nombre}</button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
