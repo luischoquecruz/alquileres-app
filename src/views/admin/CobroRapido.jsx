@@ -123,7 +123,7 @@ export default function CobroRapido({ cfg, datos, acciones, notificar }) {
                   <span className={`num strong ${pagado ? "text-ok" : ""}`}>Bs.- {fmtMoney(pagado ? cuenta.debe : cuenta.saldo)}</span>
                   {!pagado && persona.telefono && (
                     <a className="btn btn-whatsapp btn-icon btn-sm" target="_blank" rel="noopener noreferrer"
-                      href={enlaceWhatsApp(textoRecordatorioDeuda({ cfg, nombre: persona.nombre, mes, anio, saldo: cuenta.saldo }), persona.telefono, cfg.codigoPais)}
+                      href={enlaceWhatsApp(textoRecordatorioDeuda({ cfg, nombre: persona.nombre, mes, anio, saldo: cuenta.saldo, enlace: window.location.origin }), persona.telefono, cfg.codigoPais)}
                       aria-label={`Enviar recordatorio por WhatsApp a ${persona.nombre}`} title="Recordatorio por WhatsApp"><IconoWhatsApp /></a>
                   )}
                 </li>

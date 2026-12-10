@@ -47,7 +47,7 @@ export default function VistaTarifas({ tarifas, servicios, acciones }) {
             <PeriodoSelector mes={mes} anio={anio} onChange={cambiarPeriodo} periodos={Object.keys(tarifas)} etiquetaPeriodos="Cargados:" />
           </div>
 
-          <div className="stack-sm">
+          <div className="liq-servicios">
             {servicios.map(s => (
               <div key={s.id} className="card u-sh-none u-bg-bg-muted u-p-14">
                 <div className="strong u-mb-10">{s.icon} {s.label}</div>

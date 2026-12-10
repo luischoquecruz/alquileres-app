@@ -238,7 +238,7 @@ export default function VistaLiquidaciones({ cfg, personas, liquidaciones, servi
               </div>
               <div className="card u-sh-none">
                 <div className="assign-row u-bg-bg-muted u-br-radius-radius-0-0">
-                  <span className="grow xsmall strong secondary">Marcar a todos</span>
+                  <span className="grow xsmall strong secondary marcar-todos">Marcar a todos</span>
                   <div className="row u-jc-end">
                     {servicios.map(s => (
                       <button key={s.id} type="button" className="toggle-pill" onClick={() => toggleAllServicio(s.id)} aria-pressed={todosTienen(s.id)}>
@@ -330,7 +330,7 @@ function TarjetaLiquidacion({ cfg, clave, liq, servicios, personas, pagos, actua
 
   const enviarCobro = p => {
     const datos = totInq[String(p.id)];
-    const texto = textoCobroLiquidacion({ cfg, periodo: label, nombre: p.nombre || "", detalles: datos.detalles, total: datos.total, servicios, pagado: pagado(p) });
+    const texto = textoCobroLiquidacion({ cfg, periodo: label, nombre: p.nombre || "", detalles: datos.detalles, total: datos.total, servicios, pagado: pagado(p), enlace: window.location.origin });
     return compartirWhatsApp({ texto, telefono: p.telefono, codigoPais: cfg.codigoPais });
   };
 

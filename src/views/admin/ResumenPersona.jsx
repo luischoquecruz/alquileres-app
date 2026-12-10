@@ -30,7 +30,7 @@ export default function ResumenPersona({ cfg, datos, notificar }) {
   const deudaTotal = filas.reduce((s, f) => s + Math.max(0, f.saldoTotal), 0);
 
   const enviarEstado = data => compartirWhatsApp({
-    texto: textoEstadoCuenta({ cfg, nombre: data.nombre, periodos: data.periodos, servicios, soloDeuda }),
+    texto: textoEstadoCuenta({ cfg, nombre: data.nombre, periodos: data.periodos, servicios, soloDeuda, enlace: window.location.origin }),
     telefono: personas.find(p => String(p.id) === String(data.id))?.telefono,
     codigoPais: cfg.codigoPais,
   });
